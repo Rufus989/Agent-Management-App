@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Hermes Agent Management",
+    "slug": "hermes-agent-management",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "platforms": ["ios", "android", "web"],
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": ["**/*"],
+    "extra": {
+      "apiUrl": "http://10.0.2.2:4000",
+      "socketUrl": "http://10.0.2.2:4000"
+    }
+  }
+}
