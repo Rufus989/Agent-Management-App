@@ -330,32 +330,3 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 });
-  },
-  button: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  listContainer: {
-    paddingBottom: 32,
-  },
-  agentCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-  },
-  agentName: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  agentText: {
-    fontSize: 14,
-    marginTop: 4,
-  },
-});
