@@ -13,8 +13,10 @@ async function createAdmin() {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  await db.createUser({ name, email, passwordHash, role: 'admin' });
-  console.log(`Created admin user: ${email} / ${password}`);
+  const user = await db.createUser({ name, email, passwordHash, role: 'owner' });
+  const account = await db.createAccount({ name: 'Hermes Demo Shop', tier: 'pro', ownerUserId: user.id });
+  await db.setUserAccount(user.id, account.id);
+  console.log(`Created owner user: ${email} / ${password}`);
 }
 
 createAdmin().catch((err) => {
