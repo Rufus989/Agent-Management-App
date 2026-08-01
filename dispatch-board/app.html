@@ -1723,8 +1723,16 @@ document.addEventListener("click", async e => {
     return; }
 
   const dt = e.target.closest("[data-delt]");
-  if(dt){ S.trucks = S.trucks.filter(t=>t.id!==dt.dataset.delt); delete S.routes[dt.dataset.delt];
-    renderTrucks(); render(); save(); return; }
+  if(dt){
+    const tid = dt.dataset.delt;
+    S.trucks = S.trucks.filter(t=>t.id!==tid);
+    delete S.routes[tid];
+    delete S.sim[tid];
+    // The jobs that were on this truck aren't gone — they need to be
+    // re-planned onto a remaining truck, not silently dropped off the board.
+    resimulate(); renderTrucks(); render(); save();
+    if(S.jobs.some(j=>j.lat!=null) && S.trucks.some(t=>t.lat!=null)) scheduleAuto("Recalculating…");
+    return; }
 
   const dm = e.target.closest("[data-dismiss]");
   if(dm){ S.dismissed.push(dm.dataset.dismiss); renderAlerts(); renderMap(); save(); return; }
