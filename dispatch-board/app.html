@@ -336,7 +336,27 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
 </style>
 </head>
 <body>
-<div id="app">
+
+<!-- ---------------- sign in / create shop ---------------- -->
+<div id="auth">
+  <header class="tl-head"><div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>Sign in</small></div></header>
+  <div class="tl-body" style="max-width:380px;margin:40px auto">
+    <div id="auth-err"></div>
+    <fieldset>
+      <legend id="auth-legend">Sign in</legend>
+      <label id="auth-backend-row" style="margin-bottom:8px" hidden><span>Backend address</span>
+        <input id="a-backend" placeholder="https://your-backend.example.com"></label>
+      <label id="auth-name-row" style="margin-bottom:8px" hidden><span>Your name</span><input id="a-name"></label>
+      <label id="auth-company-row" style="margin-bottom:8px" hidden><span>Shop name</span><input id="a-company" placeholder="optional"></label>
+      <label style="margin-bottom:8px"><span>Email</span><input id="a-email" type="email" autocomplete="username"></label>
+      <label style="margin-bottom:8px"><span>Password</span><input id="a-password" type="password" autocomplete="current-password"></label>
+      <button class="btn btn-primary" id="btn-auth-submit" style="width:100%">Sign in</button>
+    </fieldset>
+    <p class="hint" style="text-align:center"><a href="#" id="a-toggle">New shop? Create an account</a></p>
+  </div>
+</div>
+
+<div id="app" hidden>
 
 <header>
   <div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>Service dispatch</small></div>
@@ -351,6 +371,7 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
   <span id="st-summary">No routes built yet.</span>
   <span id="st-alerts"></span>
   <span id="st-sync"></span>
+  <span id="st-account" style="margin-left:auto"></span>
 </div>
 
 <div class="tabs" role="tablist">
@@ -405,8 +426,10 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
       <button id="m-tech" aria-pressed="false">Tech view</button>
     </div>
     <button class="drawer-item" id="btn-trucks">Trucks &amp; shifts</button>
+    <button class="drawer-item" id="btn-team" hidden>Team</button>
     <button class="drawer-item" id="btn-demo">Load sample day</button>
     <button class="drawer-item" id="btn-settings">Settings</button>
+    <button class="drawer-item" id="btn-logout">Sign out</button>
   </div>
 </nav>
 
@@ -422,15 +445,15 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
 
 </div>
 
-<!-- ---------------- tech link (read-only shared view, ?role=tech) ---------------- -->
+<!-- ---------------- tech's own schedule (signed in as role=tech) ---------------- -->
 <div id="tech-link" hidden>
   <header class="tl-head">
-    <div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>Tech schedule</small></div>
+    <div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>My schedule</small></div>
+    <div class="sp"></div>
+    <button class="btn btn-onbezel btn-sm" id="btn-tech-logout">Sign out</button>
   </header>
   <div class="tl-status" id="tech-link-status"><span class="dot idle"></span>Loading…</div>
   <div class="tl-body">
-    <div class="err">This link isn't secured — anyone who has it can see this schedule, including
-      customer names and addresses. Don't forward it beyond the tech it was made for.</div>
     <div id="tech-link-body"></div>
   </div>
 </div>
@@ -486,7 +509,29 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
         <label><span>Shift start</span><input type="time" id="t-a" value="08:00"></label>
         <label><span>Shift end</span><input type="time" id="t-b" value="17:00"></label>
         <label><span>Lunch (min)</span><input type="number" id="t-lunch" value="30" min="0" step="15"></label></div>
+      <label style="margin-bottom:8px"><span>Assign to tech</span><select id="t-tech"><option value="">Unassigned</option></select></label>
       <button class="btn btn-primary" id="btn-add-truck" style="width:100%">Add truck</button>
+    </fieldset>
+  </div>
+  <div class="df"><button class="btn" data-close>Done</button></div>
+</dialog>
+
+<dialog id="dlg-team">
+  <div class="dh"><h2>Team</h2></div>
+  <div class="db">
+    <div id="team-list"></div>
+    <fieldset style="margin-top:12px" id="team-add-fs"><legend>Add team member</legend>
+      <div id="team-err"></div>
+      <div class="field-row">
+        <label><span>Name</span><input id="tm-name"></label>
+        <label><span>Role</span><select id="tm-role">
+          <option value="tech">Tech (driver)</option><option value="dispatcher">Dispatcher</option></select></label>
+      </div>
+      <div class="field-row">
+        <label><span>Email</span><input id="tm-email" type="email"></label>
+        <label><span>Temporary password</span><input id="tm-password" placeholder="they should change this"></label>
+      </div>
+      <button class="btn btn-primary" id="btn-add-team" style="width:100%">Add to team</button>
     </fieldset>
   </div>
   <div class="df"><button class="btn" data-close>Done</button></div>
@@ -508,8 +553,8 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
         <button class="btn" id="btn-import" type="button">Restore from file</button>
       </div>
       <input type="file" id="file-import" accept="application/json" style="display:none">
-      <p class="hint">The board is stored in this browser. Clearing site data or switching devices
-        loses it, so save a backup at the end of a busy day.</p>
+      <p class="hint">The board itself lives on the backend now, but geocoded addresses are cached in
+        this browser. A backup file is still worth keeping in case the backend is ever unreachable.</p>
     </fieldset>
     <fieldset><legend>Drive time assumptions</legend>
       <div class="field-row">
@@ -519,36 +564,11 @@ pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;ov
           <option value="1.3">+30% rush hour</option></select></label></div>
       <label><input type="checkbox" id="s-return" style="width:auto;margin-right:7px">Return to shop at end of day</label>
     </fieldset>
-    <fieldset><legend>Shared board</legend>
-      <label style="margin-bottom:8px"><span>Sync URL</span><input id="s-sync" placeholder="https://your-worker.workers.dev/board/monday"></label>
-      <div class="field-row">
-        <label><span>Shared secret</span><input id="s-synckey" placeholder="optional"></label>
-        <div><span class="eyebrow" style="display:block;margin-bottom:4px">Live updates</span>
-          <label style="padding-top:8px;font-size:13px">
-            <input type="checkbox" id="s-syncon" style="width:auto;margin-right:7px">Keep in sync</label></div>
-      </div>
-      <p class="hint">Point this at any endpoint that stores and returns a JSON blob and every dispatcher sees the same board. Here's a complete Cloudflare Worker you can deploy free in about five minutes — create a KV namespace bound as <code>BOARD</code>:</p>
-      <pre class="snip">export default {
-  async fetch(req, env) {
-    const cors = { "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,PUT,OPTIONS",
-      "Access-Control-Allow-Headers": "content-type,x-board-key" };
-    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-    const key = new URL(req.url).pathname.slice(1) || "default";
-    if (env.SECRET && req.headers.get("x-board-key") !== env.SECRET)
-      return new Response("nope", { status: 403, headers: cors });
-    if (req.method === "PUT") {
-      await env.BOARD.put(key, await req.text());
-      return new Response("ok", { headers: cors });
-    }
-    const v = await env.BOARD.get(key);
-    return new Response(v || "null",
-      { headers: { ...cors, "content-type": "application/json" } });
-  }
-}</pre>
-      <p class="hint">Each truck column on the board has a <b>Tech link</b> button once a sync URL is set.
-        It copies a read-only link scoped to that one truck — no login, no editing, just today's stops
-        and a Navigate/Call/Mark done for the tech carrying the phone.</p>
+    <fieldset><legend>Account</legend>
+      <p class="hint" id="s-account-info"></p>
+      <p class="hint">Every dispatcher signed in to this shop's account sees the same board automatically —
+        there's no separate sync URL to configure anymore. Manage who's on the team from the
+        <b>Team</b> menu item (shop owner only).</p>
     </fieldset>
   </div>
   <div class="df"><button class="btn btn-ghost" id="btn-wipe">Clear all data</button>
@@ -580,29 +600,38 @@ const Store = (() => {
   };
 })();
 
-/* ============================ 0b. TECH LINK (?role=tech) ============================
-   A read-only URL a dispatcher can hand a tech: it names a board and a single truck and
-   nothing else. No login, no key the tech has to manage — just what's already on the
-   synced board, refreshed by polling.
+/* ============================ 0b. BACKEND AUTH ============================
+   The real backend (Express/SQLite) is the source of truth for who's allowed to
+   see what: a shop owner and their dispatchers share one board; a tech only ever
+   gets the slice the server hands back for their own login. There's no more
+   client-only "shared board" mode — a backend address is required.
    ==================================================================== */
-const TECH = (() => {
-  const p = new URLSearchParams(location.search);
-  const board = p.get("board") || "", truckId = p.get("truck") || "";
-  return {
-    on: p.get("role") === "tech" && !!board && !!truckId,
-    board, truckId, key: p.get("key") || ""
-  };
-})();
+const Backend = {
+  base(){ return (S.auth.url || "").replace(/\/+$/,""); },
+  ready(){ return !!Backend.base(); },
+  async call(path, opts={}){
+    const r = await fetch(Backend.base()+path, {
+      credentials:"include",
+      headers:{ "Content-Type":"application/json" },
+      ...opts
+    });
+    let body = null;
+    try{ body = await r.json(); }catch(e){}
+    if(!r.ok) throw new Error((body && body.error) || `Backend error (${r.status})`);
+    return body;
+  }
+};
 
 /* ============================ 1. STATE ============================ */
 const S = {
   date: new Date().toISOString().slice(0,10),
   trucks: [], jobs: [], routes: {}, unassigned: [], sim: {}, geom: {},
-  alerts: [], dismissed: [], geoCache: {},
+  alerts: [], dismissed: [], geoCache: {}, team: [],
   manual: false, matrixSrc: null, detours: [],
   M: null, idxOf: null, rev: 0,
   budget: { day:"", used:0 }, lastError:"",
-  cfg: { server:"", buffer:8, pad:1.15, ret:false, sync:"", syncKey:"", syncOn:false }
+  auth: { url:"", user:null, tierLimits:null },
+  cfg: { server:"", buffer:8, pad:1.15, ret:false }
 };
 /* Set this once, when the shop deploys its routing service, and nobody ever sees a
    settings screen again. Leave it empty and the app asks for it in Settings instead. */
@@ -1098,18 +1127,6 @@ function gmapsLegs(t, seq){
 }
 function gmapsDay(t, seq){ return gmapsLegs(t,seq)[0] || "#"; }
 
-/* A per-truck link a dispatcher can copy and text to the tech: names the shared
-   board and one truck, and nothing that lets it edit anything. */
-function techLink(t){
-  const u = new URL(location.href);
-  u.search = "";
-  u.searchParams.set("role","tech");
-  u.searchParams.set("board", S.cfg.sync);
-  u.searchParams.set("truck", t.id);
-  if(S.cfg.syncKey) u.searchParams.set("key", S.cfg.syncKey);
-  return u.toString();
-}
-
 function render(){ renderStops(); renderBoard(); bindBoardScroll(); renderAlerts(); renderMap(); renderTech(); renderStatus(); }
 
 function renderStatus(){
@@ -1127,11 +1144,16 @@ function renderStatus(){
   $("#st-alerts").innerHTML = det
     ? `<span class="dot warn"></span>routed around ${det} slow stretch${det>1?"es":""}`
     : (S.matrixSrc==="live" ? `<span class="dot ok"></span>live traffic` : "");
-  $("#st-sync").innerHTML = S.cfg.syncOn && S.cfg.sync
-    ? `<span class="dot ${S.syncBad?"bad":"ok"}"></span>Shared board ${S.syncBad?"offline":"in sync"}` : "";
+  $("#st-sync").innerHTML = Backend.ready() && S.auth.user
+    ? `<span class="dot ${S.syncBad?"bad":"ok"}"></span>Board ${S.syncBad?"offline":"in sync"}` : "";
   $("#cnt-stops").textContent = S.jobs.length;
   $("#cnt-board").textContent = total ? total+" stops" : "—";
   $("#cnt-alerts").textContent = S.alerts.length + " alerts";
+  const acc = $("#st-account");
+  if(acc && S.auth.user){
+    const limit = S.auth.tierLimits ? ` · ${S.trucks.length}/${S.auth.tierLimits.maxTrucks} trucks` : "";
+    acc.textContent = `${S.auth.user.accountName || "Shop"} · ${S.auth.user.tier || ""} tier${limit} · ${S.auth.user.name} (${S.auth.user.role})`;
+  }
 }
 
 function placement(){
@@ -1227,14 +1249,14 @@ function renderBoard(){
       blocks = `<div style="padding:18px 10px;color:var(--ink-3);font-size:12px;text-align:center">Empty</div>`;
     }
     const onsite = seq.reduce((n,id)=>n+(S.jobs.find(j=>j.id===id)?.dur||0),0);
+    const tech = t.assignedUserId ? S.team.find(m=>m.id===t.assignedUserId) : null;
     return `<div class="truck" data-tid="${t.id}">
       <div class="truck-head" style="border-top:3px solid ${t.color}">
         <div class="tn"><span class="nmtxt">${esc(t.name)}</span>
           ${(sim?.violations||[]).length?`<span class="tag hard">${sim.violations.length} late</span>`:""}
-          ${seq.length?`<a class="maplink" href="${gmapsDay(t,seq)}" target="_blank" rel="noopener" title="Open this route in Google Maps">Maps</a>`:""}
-          ${S.cfg.sync?`<button class="maplink" type="button" data-copylink="${t.id}" title="Copy a read-only link for this tech">Tech link</button>`:""}</div>
+          ${seq.length?`<a class="maplink" href="${gmapsDay(t,seq)}" target="_blank" rel="noopener" title="Open this route in Google Maps">Maps</a>`:""}</div>
         <div class="ts">${seq.length} stops · ${dur(sim?.drive||0)} drive · ${dur(onsite)} on site</div>
-        <div class="ts">${sim?.ok ? `out ${to12(sim.depart)} · back ${to12(sim.finish)}` : `shift ${to12(t.a)}–${to12(t.b)}`}</div></div>
+        <div class="ts">${sim?.ok ? `out ${to12(sim.depart)} · back ${to12(sim.finish)}` : `shift ${to12(t.a)}–${to12(t.b)}`}${tech?` · ${esc(tech.name)}`:""}</div></div>
       <div class="truck-canvas" data-canvas="${t.id}" style="height:${H}px">${blocks}
         ${showNow?`<div class="nowline" style="top:${y(nowMin())}px"><b>now</b></div>`:""}</div></div>`;
   }).join("");
@@ -1409,40 +1431,36 @@ function renderTech(){
   body.innerHTML = html;
 }
 
-/* ---------- tech link (read-only, ?role=tech) ----------
-   Pulls the raw board JSON straight from the sync worker and renders it with the
-   same card markup as tech view, but scoped to one truck and with no dependency on
-   S.M / a routing service — the sim (arrival/departure times) rides along in the
-   synced payload, computed once by whichever dispatcher last built the route. */
+/* ---------- tech's own schedule (signed in as role=tech) ----------
+   The backend has already filtered the board down to this tech's one assigned
+   truck (see backend/routes/board.js scopeToTech) — the client never sees any
+   other truck's stops, and the sim (arrival/departure times) rides along in
+   the response so no routing-service call is needed on this side at all. */
 let techLastPayload = null, techTimer = null;
 
 async function techPull(){
   const status = $("#tech-link-status");
   try{
-    const h = {}; if(TECH.key) h["x-board-key"] = TECH.key;
-    const r = await fetch(TECH.board, { headers:h });
-    if(!r.ok) throw new Error("offline");
-    const d = await r.json();
-    if(!d) throw new Error("empty");
+    const d = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`);
     techLastPayload = d;
     renderTechLink(d);
     status.innerHTML = `<span class="dot ok"></span>Updated ${new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`;
   }catch(e){
     status.innerHTML = `<span class="dot bad"></span>Can't reach the board right now`
-      + (techLastPayload ? " — showing the last update." : ".");
+      + (techLastPayload ? " — showing the last update." : `: ${esc(e.message)}`);
   }
 }
 
 function renderTechLink(d){
   const body = $("#tech-link-body");
-  const truck = (d.trucks||[]).find(t=>t.id===TECH.truckId);
+  const truck = (d.trucks||[])[0];
   if(!truck){
-    body.innerHTML = `<div class="empty"><b>Truck not found</b>This link doesn't match a truck on the board anymore. Ask the dispatcher to resend it.</div>`;
+    body.innerHTML = `<div class="empty"><b>No truck assigned</b>Ask your dispatcher to assign you to a truck on the board.</div>`;
     return;
   }
   const jobs = d.jobs || [];
-  const seq = (d.routes||{})[TECH.truckId] || [];
-  const sim = (d.sim||{})[TECH.truckId];
+  const seq = (d.routes||{})[truck.id] || [];
+  const sim = (d.sim||{})[truck.id];
   if(!seq.length){
     body.innerHTML = `<div class="empty"><b>Nothing scheduled</b>${esc(truck.name)} has no calls on the board right now.</div>`;
     return;
@@ -1478,26 +1496,30 @@ function renderTechLink(d){
   body.innerHTML = html;
 }
 
-/* The one write a tech link is allowed to make. Optimistic locally, then pushed
-   back to the same board so the dispatcher's next poll shows progress. */
+/* The one write a tech is allowed to make. Optimistic locally, then confirmed
+   against the backend, which re-checks server-side that this call is actually
+   on this tech's own route before accepting it. */
 async function techToggleDone(jid){
   if(!techLastPayload) return;
   const j = (techLastPayload.jobs||[]).find(x=>x.id===jid);
   if(!j) return;
+  const prev = j.done;
   j.done = !j.done;
   renderTechLink(techLastPayload);
-  techLastPayload.rev = Date.now();
   try{
-    const h = {"Content-Type":"application/json"}; if(TECH.key) h["x-board-key"] = TECH.key;
-    await fetch(TECH.board, { method:"PUT", headers:h, body:JSON.stringify(techLastPayload) });
-  }catch(e){ /* next poll reconciles either way */ }
+    await Backend.call(`/api/board/jobs/${encodeURIComponent(jid)}/done?date=${encodeURIComponent(S.date)}`,
+      { method:"PATCH", body: JSON.stringify({ done: j.done }) });
+  }catch(e){
+    j.done = prev; renderTechLink(techLastPayload); alert(e.message);
+  }
 }
 
-async function techBoot(){
+async function techSessionBoot(){
   $("#app").hidden = true;
   $("#tech-link").hidden = false;
   await techPull();
-  techTimer = setInterval(techPull, 60000);
+  clearInterval(techTimer);
+  techTimer = setInterval(techPull, 45000);
 }
 
 /* ============================ 10. DRAG TO REORDER ============================ */
@@ -1677,19 +1699,16 @@ $("#btn-call-save").onclick = async () => {
 };
 
 document.addEventListener("click", async e => {
-  const cl = e.target.closest("[data-copylink]");
-  if(cl){
-    const t = S.trucks.find(x=>x.id===cl.dataset.copylink); if(!t) return;
-    const link = techLink(t);
-    try{ await navigator.clipboard.writeText(link); }
-    catch(err){ prompt("Copy this link:", link); }
-    const old = cl.textContent; cl.textContent = "Copied!";
-    setTimeout(()=>{ cl.textContent = old; }, 1400);
-    return;
-  }
-
   const tdn = e.target.closest("[data-tdone]");
   if(tdn){ await techToggleDone(tdn.dataset.tdone); return; }
+
+  const dteam = e.target.closest("[data-delteam]");
+  if(dteam){
+    if(!confirm("Remove this person from the team?")) return;
+    try{ await Backend.call(`/api/team/${dteam.dataset.delteam}`, { method:"DELETE" }); await loadTeam(); renderTeam(); renderTrucks(); }
+    catch(err){ alert(err.message); }
+    return;
+  }
 
   const ed = e.target.closest("[data-edit]");
   if(ed){ openCall(ed.dataset.edit); return; }
@@ -1734,14 +1753,38 @@ $("#btn-build").onclick = async () => {
 };
 
 /* ---- trucks ---- */
+function techOptions(selectedId){
+  const techs = S.team.filter(m=>m.role==="tech");
+  return `<option value="">Unassigned</option>` + techs.map(m=>
+    `<option value="${m.id}" ${String(m.id)===String(selectedId)?"selected":""}>${esc(m.name)}</option>`).join("");
+}
 function renderTrucks(){
+  $("#t-tech").innerHTML = techOptions("");
   $("#truck-list").innerHTML = S.trucks.length ? S.trucks.map(t=>`
     <div class="stop" style="border-left-color:${t.color}">
       <button class="x" data-delt="${t.id}" aria-label="Remove truck">×</button>
       <div class="nm">${esc(t.name)}</div>
       <div class="ad">${esc(t.addr)}${t.lat==null?" · looking up…":""}</div>
       <div class="meta"><span>${to12(t.a)}–${to12(t.b)}</span><span>${t.lunch}m lunch</span></div>
+      <label style="margin-top:8px"><span>Assign to tech</span>
+        <select data-reassign="${t.id}">${techOptions(t.assignedUserId)}</select></label>
     </div>`).join("") : `<div class="empty"><b>No trucks</b>Add one so there's somebody to route.</div>`;
+}
+
+/* ---- team (owner manages, dispatcher can view for assignment) ---- */
+function renderTeam(){
+  const isOwner = S.auth.user && (S.auth.user.role==="owner" || S.auth.user.role==="admin");
+  $("#team-add-fs").hidden = !isOwner;
+  $("#team-list").innerHTML = S.team.length ? S.team.map(m=>`
+    <div class="stop" style="border-left-color:${m.role==='owner'?'var(--high)':'var(--low)'}">
+      ${isOwner && m.id!==S.auth.user.id?`<button class="x" data-delteam="${m.id}" aria-label="Remove">×</button>`:""}
+      <div class="nm">${esc(m.name)} <span class="tag">${esc(m.role)}</span></div>
+      <div class="ad">${esc(m.email)}</div>
+    </div>`).join("") : `<div class="empty"><b>Just you so far</b>Add a dispatcher or tech below.</div>`;
+}
+async function loadTeam(){
+  try{ S.team = await Backend.call("/api/team"); }
+  catch(e){ S.team = []; }
 }
 const menuEl = $("#menu"), menuBtn = $("#btn-menu"), scrim = $("#scrim");
 function openMenu(){ menuEl.hidden = false; scrim.hidden = false; menuBtn.setAttribute("aria-expanded","true"); }
@@ -1755,11 +1798,12 @@ document.querySelectorAll(".drawer-item").forEach(b=>b.addEventListener("click",
 $("#btn-trucks").onclick = () => { renderTrucks(); $("#dlg-trucks").showModal(); };
 $("#btn-add-truck").onclick = async () => {
   const addr = $("#t-addr").value.trim(); if(!addr) return;
+  const assignedUserId = $("#t-tech").value ? +$("#t-tech").value : null;
   const t = { id:uid(), name:$("#t-name").value.trim()||("Truck "+(S.trucks.length+1)),
     color:$("#t-color").value, addr, a:toMin($("#t-a").value), b:toMin($("#t-b").value),
-    lunch:+$("#t-lunch").value||0, lat:null, lng:null };
+    lunch:+$("#t-lunch").value||0, lat:null, lng:null, assignedUserId };
   S.trucks.push(t); S.routes[t.id]=[]; renderTrucks(); save();
-  $("#t-name").value=""; $("#t-addr").value="";
+  $("#t-name").value=""; $("#t-addr").value=""; $("#t-tech").value="";
   $("#t-color").value = COLORS[S.trucks.length % COLORS.length];
   try{ const g = await geocode(addr); t.lat=g.lat; t.lng=g.lng; }
   catch(e){ S.trucks = S.trucks.filter(x=>x.id!==t.id); alert(e.message); }
@@ -1767,21 +1811,46 @@ $("#btn-add-truck").onclick = async () => {
   if(S.jobs.some(j=>j.lat!=null)) scheduleAuto("Recalculating…");
 };
 
+$("#btn-team").onclick = async () => { await loadTeam(); renderTeam(); $("#dlg-team").showModal(); };
+$("#btn-add-team").onclick = async () => {
+  showErr("#team-err","");
+  const name = $("#tm-name").value.trim(), email = $("#tm-email").value.trim(),
+    password = $("#tm-password").value, role = $("#tm-role").value;
+  if(!name || !email || !password){ showErr("#team-err","Name, email, and a temporary password are required."); return; }
+  const btn = $("#btn-add-team"); btn.disabled = true;
+  try{
+    await Backend.call("/api/team", { method:"POST", body: JSON.stringify({ name, email, password, role }) });
+    $("#tm-name").value=""; $("#tm-email").value=""; $("#tm-password").value="";
+    await loadTeam(); renderTeam(); renderTrucks();
+  }catch(e){ showErr("#team-err", e.message); }
+  btn.disabled = false;
+};
+
+document.addEventListener("change", async e => {
+  const rs = e.target.closest("[data-reassign]");
+  if(rs){
+    const t = S.trucks.find(x=>x.id===rs.dataset.reassign); if(!t) return;
+    t.assignedUserId = rs.value ? +rs.value : null;
+    save(); renderBoard();
+  }
+});
+
 /* ---- settings ---- */
 $("#btn-settings").onclick = () => {
   $("#s-server").value = S.cfg.server; $("#s-buffer").value = S.cfg.buffer;
   $("#s-pad").value = String(S.cfg.pad); $("#s-return").checked = S.cfg.ret;
-  $("#s-sync").value = S.cfg.sync; $("#s-synckey").value = S.cfg.syncKey; $("#s-syncon").checked = S.cfg.syncOn;
+  $("#s-account-info").textContent = S.auth.user
+    ? `Signed in as ${S.auth.user.name} (${S.auth.user.role}) · ${S.auth.user.accountName} · ${S.auth.user.tier} tier`
+    : "";
   $("#dlg-settings").showModal();
 };
 $("#dlg-settings").addEventListener("close", () => {
-  S.cfg = { server:$("#s-server").value.trim(), buffer:+$("#s-buffer").value||0,
-    pad:parseFloat($("#s-pad").value)||1, ret:$("#s-return").checked,
-    sync:$("#s-sync").value.trim(), syncKey:$("#s-synckey").value.trim(), syncOn:$("#s-syncon").checked };
-  save(); renderStatus(); startSync();
+  S.cfg = { ...S.cfg, server:$("#s-server").value.trim(), buffer:+$("#s-buffer").value||0,
+    pad:parseFloat($("#s-pad").value)||1, ret:$("#s-return").checked };
+  save(); renderStatus();
 });
 $("#btn-wipe").onclick = () => {
-  if(!confirm("This clears every truck, call and saved address on this device. Continue?")) return;
+  if(!confirm("This clears every truck and call from today's shared board for everyone at this shop. Continue?")) return;
   Object.assign(S,{ trucks:[], jobs:[], routes:{}, sim:{}, geom:{}, alerts:[], dismissed:[],
     unassigned:[], geoCache:{}, detours:[], M:null, idxOf:null, matrixSrc:null, manual:false });
   save(); render(); renderTrucks(); $("#dlg-settings").close();
@@ -1796,7 +1865,11 @@ $("#file-import").onchange = async e => {
   e.target.value = "";
 };
 
-$("#f-date").onchange = e => { S.date = e.target.value; save(); render(); };
+$("#f-date").onchange = async e => {
+  S.date = e.target.value;
+  if(S.auth.user && S.auth.user.role !== "tech") await loadBoardFromBackend();
+  render(); save();
+};
 $("#tech-truck").onchange = renderTech;
 
 /* ---- view modes ---- */
@@ -1817,35 +1890,36 @@ document.querySelectorAll(".tab").forEach(tab=>tab.onclick=()=>{
   if(tab.dataset.pane==="p-map" && map) setTimeout(()=>map.invalidateSize(),70);
 });
 
-/* ============================ 12. SHARED BOARD ============================ */
+/* ============================ 12. SHARED BOARD ============================
+   Every owner/dispatcher signed in to the same account reads and writes the same
+   backend-stored board for a given date — no separate sync URL to configure,
+   no shared secret to hand out. Techs never call these (see techPull above);
+   they get a filtered read-only slice from the same endpoint instead. */
 function boardPayload(){
   return { rev:S.rev, date:S.date, trucks:S.trucks, jobs:S.jobs, routes:S.routes, sim:S.sim,
            unassigned:S.unassigned, alerts:S.alerts, dismissed:S.dismissed, manual:S.manual };
 }
+function canWriteBoard(){
+  return Backend.ready() && S.auth.user && S.auth.user.role !== "tech";
+}
 async function pushSync(){
-  if(!S.cfg.syncOn || !S.cfg.sync) return;
-  S.rev = Date.now();
+  if(!canWriteBoard()) return;
   try{
-    const h = { "Content-Type":"application/json" };
-    if(S.cfg.syncKey) h["x-board-key"] = S.cfg.syncKey;
-    const r = await fetch(S.cfg.sync, { method:"PUT", headers:h, body:JSON.stringify(boardPayload()) });
-    S.syncBad = !r.ok;
-  }catch(e){ S.syncBad = true; }
+    const r = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`,
+      { method:"PUT", body: JSON.stringify(boardPayload()) });
+    S.rev = r.rev; S.syncBad = false;
+  }catch(e){ S.syncBad = true; S.lastError = e.message; }
   renderStatus();
 }
 async function pullSync(){
-  if(!S.cfg.syncOn || !S.cfg.sync) return;
+  if(!canWriteBoard()) return;
   try{
-    const h = {}; if(S.cfg.syncKey) h["x-board-key"] = S.cfg.syncKey;
-    const r = await fetch(S.cfg.sync, { headers:h });
-    if(!r.ok){ S.syncBad = true; renderStatus(); return; }
-    const d = await r.json();
+    const d = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`);
     S.syncBad = false;
-    if(d && d.rev && d.rev > S.rev){
-      Object.assign(S,{ rev:d.rev, date:d.date||S.date, trucks:d.trucks||[], jobs:d.jobs||[],
+    if(d && d.rev > S.rev){
+      Object.assign(S,{ rev:d.rev, trucks:d.trucks||[], jobs:d.jobs||[],
         routes:d.routes||{}, unassigned:d.unassigned||[], alerts:d.alerts||[],
         dismissed:d.dismissed||[], manual:!!d.manual });
-      $("#f-date").value = S.date;
       const { pts, idxOf } = buildIndex();
       S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src;
       resimulate(); render(); save();
@@ -1856,7 +1930,23 @@ async function pullSync(){
 let syncTimer;
 function startSync(){
   clearInterval(syncTimer);
-  if(S.cfg.syncOn && S.cfg.sync){ pullSync(); syncTimer = setInterval(pullSync, 12000); }
+  if(canWriteBoard()) syncTimer = setInterval(pullSync, 15000);
+}
+async function loadBoardFromBackend(){
+  if(!Backend.ready() || !S.auth.user) return;
+  try{
+    const d = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`);
+    Object.assign(S,{ rev:d.rev||0, trucks:d.trucks||[], jobs:d.jobs||[], routes:d.routes||{},
+      sim:d.sim||{}, unassigned:d.unassigned||[], alerts:d.alerts||[], dismissed:d.dismissed||[],
+      manual:!!d.manual, geom:{}, detours:[] });
+    if(S.trucks.length && S.jobs.length){
+      const { pts, idxOf } = buildIndex();
+      S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src; S.matrixNote = S.M.note||"";
+      resimulate();
+    } else {
+      S.M = null; S.idxOf = null;
+    }
+  }catch(e){ S.lastError = e.message; }
 }
 
 /* ============================ 13. SAMPLE DAY ============================ */
@@ -1884,34 +1974,115 @@ $("#btn-demo").onclick = async () => {
   $("#btn-build").click();
 };
 
-/* ============================ 14. PERSISTENCE ============================ */
+/* ============================ 14. PERSISTENCE ============================
+   The backend board is authoritative. This local copy is just an offline cache
+   (geocode cache, routing-service/traffic-padding preferences) — every save
+   also pushes the board itself to the backend when signed in as owner/dispatcher,
+   so drag-and-drop, edits and deletes all propagate, not just "Calculate route". */
 let saveT;
 function save(){
   clearTimeout(saveT);
-  saveT = setTimeout(()=>Store.set("manifold:v2",{
-    date:S.date, trucks:S.trucks, jobs:S.jobs, routes:S.routes, cfg:S.cfg,
-    geoCache:S.geoCache, dismissed:S.dismissed, manual:S.manual, rev:S.rev
-  }), 400);
+  saveT = setTimeout(()=>{
+    Store.set("manifold:v2",{
+      date:S.date, trucks:S.trucks, jobs:S.jobs, routes:S.routes, cfg:S.cfg,
+      geoCache:S.geoCache, dismissed:S.dismissed, manual:S.manual, rev:S.rev
+    });
+    if(canWriteBoard()) pushSync();
+  }, 400);
 }
-(async function boot(){
-  if(TECH.on){ await techBoot(); return; }
 
-  const d = await Store.get("manifold:v2");
-  if(d) Object.assign(S,{ date:d.date||S.date, trucks:d.trucks||[], jobs:d.jobs||[],
-    routes:d.routes||{}, cfg:{...S.cfg, ...(d.cfg||{})}, geoCache:d.geoCache||{},
-    dismissed:d.dismissed||[], manual:!!d.manual, rev:d.rev||0 });
+/* ============================ 15. SIGN IN ============================ */
+let authMode = "login";
+function wireAuthForm(){
+  $("#auth-backend-row").hidden = Backend.ready();
+  $("#a-backend").value = S.auth.url;
+  $("#a-toggle").onclick = e => { e.preventDefault(); setAuthMode(authMode==="login" ? "register" : "login"); };
+  $("#btn-auth-submit").onclick = submitAuth;
+  setAuthMode("login");
+}
+function setAuthMode(m){
+  authMode = m;
+  $("#auth-legend").textContent = m==="login" ? "Sign in" : "Create your shop";
+  $("#auth-name-row").hidden = m!=="register";
+  $("#auth-company-row").hidden = m!=="register";
+  $("#btn-auth-submit").textContent = m==="login" ? "Sign in" : "Create account";
+  $("#a-toggle").textContent = m==="login" ? "New shop? Create an account" : "Already have an account? Sign in";
+}
+function showAuthScreen(){
+  $("#app").hidden = true; $("#tech-link").hidden = true;
+  $("#auth").hidden = false;
+}
+async function submitAuth(){
+  showErr("#auth-err","");
+  if(!Backend.ready()){
+    const backend = $("#a-backend").value.trim();
+    if(!backend){ showErr("#auth-err","Enter the backend address your shop was set up with."); return; }
+    S.auth.url = backend.replace(/\/+$/,"");
+    await Store.set("manifold:backend", S.auth.url);
+  }
+  const email = $("#a-email").value.trim(), password = $("#a-password").value;
+  if(!email || !password){ showErr("#auth-err","Email and password are required."); return; }
+  const btn = $("#btn-auth-submit"); btn.disabled = true; btn.textContent = "Please wait…";
+  try{
+    const path = authMode==="login" ? "/api/auth/login" : "/api/auth/register";
+    const body = authMode==="login" ? { email, password } : {
+      name: $("#a-name").value.trim() || email.split("@")[0],
+      email, password, companyName: $("#a-company").value.trim()
+    };
+    const d = await Backend.call(path, { method:"POST", body: JSON.stringify(body) });
+    S.auth.user = d.user;
+    await afterLogin();
+  }catch(e){
+    showErr("#auth-err", e.message);
+  }
+  btn.disabled = false;
+  btn.textContent = authMode==="login" ? "Sign in" : "Create account";
+}
+async function doLogout(){
+  clearInterval(syncTimer); clearInterval(techTimer);
+  try{ await Backend.call("/api/auth/logout", { method:"POST" }); }catch(e){}
+  location.reload();
+}
+$("#btn-logout").onclick = doLogout;
+$("#btn-tech-logout").onclick = doLogout;
+
+async function afterLogin(){
+  try{ const me = await Backend.call("/api/auth/me"); S.auth.user = me.user; S.auth.tierLimits = me.tierLimits; }
+  catch(e){ showAuthScreen(); return; }
+  $("#auth").hidden = true;
+  if(S.auth.user.role === "tech"){ await techSessionBoot(); return; }
+  await dispatcherBoot();
+}
+
+async function dispatcherBoot(){
+  $("#tech-link").hidden = true; $("#app").hidden = false;
+  const isOwner = S.auth.user.role === "owner" || S.auth.user.role === "admin";
+  $("#btn-team").hidden = !isOwner;
+  await loadTeam();
   $("#f-date").value = S.date;
   $("#t-color").value = COLORS[S.trucks.length % COLORS.length];
-  if(S.trucks.length && S.jobs.length && Object.values(S.routes).some(r=>r&&r.length)){
-    const { pts, idxOf } = buildIndex();
-    S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src; S.matrixNote = S.M.note||"";
-    resimulate();
-  }
+  await loadBoardFromBackend();
   render(); startSync();
   if(!S.trucks.length && !S.jobs.length)
     $("#board-inner").innerHTML = `<div style="padding:36px 20px;width:100%"><div class="empty">
       <b>Start here</b>Hit <em>Sample day</em> up top to see a real two-truck schedule,
       or add your own trucks and calls on the left.</div></div>`;
+}
+
+(async function boot(){
+  const d = await Store.get("manifold:v2");
+  if(d) Object.assign(S,{ date:d.date||S.date, cfg:{...S.cfg, ...(d.cfg||{})}, geoCache:d.geoCache||{} });
+  S.auth.url = (await Store.get("manifold:backend")) || "";
+  wireAuthForm();
+
+  if(!Backend.ready()){ showAuthScreen(); return; }
+  try{
+    const me = await Backend.call("/api/auth/me");
+    S.auth.user = me.user; S.auth.tierLimits = me.tierLimits;
+    await afterLogin();
+  }catch(e){
+    showAuthScreen();
+  }
 })();
 </script>
 </body>
