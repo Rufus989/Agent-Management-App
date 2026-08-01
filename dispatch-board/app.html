@@ -1,0 +1,2097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Manifold — Service Dispatch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --paper:#eaeef3;         /* app ground */
+  --card:#ffffff;
+  --card-2:#f5f8fa;
+  --bezel:#1d2833;         /* header bar — the control panel bezel */
+  --bezel-2:#2b3947;
+  --ink:#16202b;
+  --ink-2:#55636f;
+  --ink-3:#8592a0;
+  --line:#ccd6e0;
+  --line-soft:#e2e8ee;
+  --low:#0a6fa6;           /* low-side gauge — flexible work */
+  --low-soft:#e2f0f9;
+  --high:#bf3527;          /* high-side gauge — locked times, closures */
+  --high-soft:#fbe8e5;
+  --amber:#9c6206;
+  --amber-soft:#fdf0d9;
+  --green:#1f7a4d;
+  --green-soft:#e2f3ea;
+  --px-min:1.7;
+  --head-h:74px;
+  --shadow:0 1px 2px rgba(22,32,43,.07), 0 2px 8px rgba(22,32,43,.05);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--paper); color:var(--ink);
+  font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+  overscroll-behavior:none;
+}
+.mono{font-family:"Roboto Mono",ui-monospace,Menlo,Consolas,monospace}
+h1,h2,h3,.disp,.eyebrow,button,legend{font-family:"Barlow Condensed","Arial Narrow",Inter,sans-serif;letter-spacing:.04em}
+.eyebrow{font:600 10px/1.4 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.15em;color:var(--ink-3)}
+button{cursor:pointer;font-size:14px;font-weight:600;text-transform:uppercase}
+input,select,textarea{
+  font:400 13px/1.4 Inter,sans-serif; background:var(--card); color:var(--ink);
+  border:1px solid var(--line); border-radius:4px; padding:8px 9px; width:100%;
+}
+input:focus,select:focus{outline:2px solid var(--low);outline-offset:-1px;border-color:var(--low)}
+button:focus-visible,.tab:focus-visible,[role=tab]:focus-visible{outline:2px solid var(--low);outline-offset:2px}
+label{display:block}
+label>span{display:block;margin-bottom:4px;font:600 10px/1.4 "Barlow Condensed",sans-serif;
+  text-transform:uppercase;letter-spacing:.13em;color:var(--ink-3)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--paper)}
+::-webkit-scrollbar-track{background:transparent}
+
+#app{display:flex;flex-direction:column;height:100%}
+
+/* ---------------- header ---------------- */
+header{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:9px 14px;background:var(--bezel);color:#eaf0f5;flex:0 0 auto;
+}
+.brand{display:flex;align-items:center;gap:9px}
+.brand h1{margin:0;font-size:21px;font-weight:700;text-transform:uppercase;letter-spacing:.11em}
+.gauge{width:13px;height:13px;border-radius:50%;
+  background:linear-gradient(135deg,#4bb4e6 0 50%,#e5675a 50% 100%);
+  box-shadow:0 0 0 2px rgba(255,255,255,.14)}
+.brand small{color:#93a4b4;font-size:10px;text-transform:uppercase;letter-spacing:.18em}
+header input[type=date]{background:var(--bezel-2);border-color:#3d4d5c;color:#eaf0f5}
+header .sp{flex:1}
+.modes{display:flex;border:1px solid #3d4d5c;border-radius:4px;overflow:hidden}
+.modes button{background:var(--bezel-2);color:#93a4b4;border:none;padding:7px 14px;font-size:12px}
+.modes button[aria-pressed=true]{background:#eaf0f5;color:var(--bezel)}
+
+.btn{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:4px;
+  padding:8px 13px;box-shadow:var(--shadow)}
+.btn:hover{background:var(--card-2)}
+.btn-primary{background:var(--low);border-color:var(--low);color:#fff}
+.btn-primary:hover{background:#0b81c1}
+.btn-onbezel{background:var(--bezel-2);border-color:#3d4d5c;color:#dce5ec;box-shadow:none}
+.btn-onbezel:hover{background:#374857}
+.hamburger{position:relative;z-index:72;background:var(--bezel-2);border:1px solid #3d4d5c;border-radius:4px;
+  padding:9px 10px;display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.hamburger i{display:block;width:17px;height:2px;background:#dce5ec;border-radius:1px}
+.hamburger:hover{background:#374857}
+/* An author display rule outranks the browser's built-in styling for [hidden],
+   so anything toggled by that attribute needs this to actually disappear. */
+[hidden]{display:none !important}
+.scrim{position:fixed;inset:0;background:rgba(22,32,43,.4);z-index:70}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(310px,86vw);z-index:71;
+  background:var(--card);border-left:1px solid var(--line);
+  box-shadow:-8px 0 30px rgba(22,32,43,.18);display:flex;flex-direction:column}
+.drawer-head{padding:13px 14px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;background:var(--card-2)}
+.drawer-body{padding:14px;overflow:auto;flex:1}
+.drawer-item{display:block;width:100%;text-align:left;background:var(--card);
+  border:1px solid var(--line);border-radius:4px;padding:12px 12px;margin-bottom:8px;
+  color:var(--ink);font:600 13px/1 "Barlow Condensed",sans-serif;
+  text-transform:uppercase;letter-spacing:.09em;box-shadow:var(--shadow)}
+.drawer-item:hover{background:var(--low-soft);border-color:var(--low);color:var(--low)}
+.modes.light{border-color:var(--line)}
+.modes.light button{background:var(--card);color:var(--ink-2);padding:9px 4px}
+.modes.light button[aria-pressed=true]{background:var(--low);color:#fff}
+@media (prefers-reduced-motion:no-preference){
+  .drawer{animation:slidein .18s ease-out both}
+  @keyframes slidein{from{transform:translateX(100%)}to{transform:none}}
+}
+.btn-ghost{background:transparent;border-color:var(--line);color:var(--ink-2);box-shadow:none}
+.btn-ghost:hover{background:var(--card);color:var(--ink)}
+.btn-sm{padding:6px 10px;font-size:12px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+#statusbar{flex:0 0 auto;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line);
+  font-size:12px;color:var(--ink-2);display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#statusbar b{color:var(--ink);font-weight:600}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--green)} .dot.warn{background:var(--amber)}
+.dot.bad{background:var(--high)} .dot.idle{background:var(--ink-3)}
+
+main{flex:1;display:grid;grid-template-columns:328px 1fr 372px;min-height:0;background:var(--paper)}
+.pane{min-height:0;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--paper)}
+.pane:last-child{border-right:none}
+.pane-head{flex:0 0 auto;padding:9px 12px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:8px;background:var(--card)}
+.pane-head h2{margin:0;font-size:14px;text-transform:uppercase;letter-spacing:.13em;font-weight:600}
+.count{font:500 11px/1 "Roboto Mono",monospace;color:var(--ink-2);
+  background:var(--card-2);border:1px solid var(--line-soft);padding:4px 6px;border-radius:3px}
+.pane-body{flex:1;overflow:auto;padding:12px}
+
+fieldset{border:1px solid var(--line);border-radius:5px;padding:11px;margin:0 0 12px;background:var(--card);box-shadow:var(--shadow)}
+legend{padding:0 6px;font:600 10px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.16em;color:var(--ink-3)}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.field-row.thirds{grid-template-columns:1fr 1fr 1fr}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{flex:1;background:var(--card);color:var(--ink-2);border:none;padding:8px 4px;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--low);color:#fff}
+.seg.hot button[aria-pressed=true]{background:var(--high);color:#fff}
+
+/* ---------------- call cards ---------------- */
+.stop{border:1px solid var(--line);border-left:3px solid var(--low);border-radius:4px;
+  background:var(--card);padding:9px 10px 9px 11px;margin-bottom:7px;position:relative;box-shadow:var(--shadow)}
+.stop.hard{border-left-color:var(--high)}
+.stop.unassigned{border-left-color:var(--amber);background:var(--amber-soft)}
+.stop.done{opacity:.55}
+.stop .nm{font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-right:22px}
+.stop .ad{color:var(--ink-2);font-size:12px;margin-top:2px;line-height:1.35}
+.stop .meta{margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;
+  font:500 11px/1 "Roboto Mono",monospace;color:var(--ink-2)}
+.stop .meta .lock{color:var(--high)}
+.stop .x{position:absolute;top:6px;right:5px;background:none;border:none;color:var(--ink-3);
+  font-size:17px;line-height:1;padding:2px 6px;border-radius:3px}
+.stop .x:hover{color:var(--high);background:var(--high-soft)}
+.stop .edit{position:absolute;top:6px;right:28px;background:none;border:none;color:var(--ink-3);
+  font:600 10px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.1em;
+  padding:4px 5px;border-radius:3px}
+.stop .edit:hover{color:var(--low);background:var(--low-soft)}
+.blk.job .bedit{background:none;border:none;color:var(--ink-3);font-size:11px;line-height:1;
+  padding:1px 3px;border-radius:3px;cursor:pointer}
+.blk.job .bedit:hover{color:var(--low);background:var(--low-soft)}
+.grip{cursor:grab;touch-action:none;color:var(--ink-3);font-size:13px;
+  padding:2px 4px;border-radius:3px;user-select:none;letter-spacing:-1px}
+.grip:hover{background:var(--card-2);color:var(--ink)}
+.tag{font:600 9px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.12em;
+  padding:3px 5px;border-radius:3px;background:var(--card-2);color:var(--ink-2);border:1px solid var(--line-soft)}
+.tag.hard{background:var(--high-soft);color:var(--high);border-color:#f0cdc7}
+.tag.emg{background:var(--amber-soft);color:var(--amber);border-color:#f0dcb4}
+.tag.done{background:var(--green-soft);color:var(--green);border-color:#c2e2d1}
+
+/* ---------------- the rail ---------------- */
+#board{position:relative;overflow:auto;flex:1;background:var(--paper)}
+.board-inner{display:flex;min-height:100%;padding-bottom:44px}
+.ruler{flex:0 0 56px;position:sticky;left:0;z-index:6;background:var(--card);border-right:1px solid var(--line)}
+.ruler-canvas{position:relative}
+.ruler .tick{position:absolute;left:0;width:56px;padding-right:8px;text-align:right;
+  font:500 10px/1 "Roboto Mono",monospace;color:var(--ink-3);transform:translateY(-4px)}
+.ruler .tick.hour{color:var(--ink-2);font-weight:700}
+.ruler .grid{position:absolute;left:56px;width:100vw;border-top:1px solid var(--line-soft);pointer-events:none}
+.ruler .grid.minor{border-top-style:dotted;opacity:.75}
+.truck{flex:1 1 196px;min-width:178px;position:relative;border-right:1px solid var(--line-soft)}
+.truck.dropping{background:var(--low-soft)}
+.truck-head{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);
+  padding:8px 10px;height:var(--head-h);overflow:hidden;transition:height .16s ease}
+.ruler-head{position:sticky;top:0;z-index:7;height:var(--head-h);background:var(--card);
+  border-bottom:1px solid var(--line);border-right:1px solid var(--line);transition:height .16s ease}
+/* Once the dispatcher starts scrolling the day, the column headers shrink out of
+   the way — full detail at rest, a thin name strip while navigating. */
+#board.scrolled{--head-h:28px}
+#board.scrolled .truck-head .ts,
+#board.scrolled .truck-head .maplink{display:none}
+#board.scrolled .truck-head{padding:6px 10px}
+#board.scrolled .truck-head .tn{font-size:12px}
+.truck-head .tn{font:600 14px/1.15 "Barlow Condensed",sans-serif;text-transform:uppercase;
+  letter-spacing:.06em;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.truck-head .tn span.nmtxt{overflow:hidden;text-overflow:ellipsis}
+.truck-head .ts{font:400 10px/1.5 "Roboto Mono",monospace;color:var(--ink-2);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.maplink{margin-left:auto;flex:0 0 auto;font:600 9px/1 "Barlow Condensed",sans-serif;
+  text-transform:uppercase;letter-spacing:.08em;color:var(--low);text-decoration:none;
+  border:1px solid var(--line);border-radius:3px;padding:4px 6px;background:var(--card)}
+.maplink:hover{background:var(--low-soft);border-color:var(--low)}
+.truck-canvas{position:relative}
+.blk{position:absolute;left:8px;right:8px;border-radius:4px}
+.blk.drive{background:repeating-linear-gradient(135deg,var(--line-soft) 0 5px,transparent 5px 10px);
+  border:1px solid var(--line-soft);display:flex;align-items:center;justify-content:center}
+.blk.drive span{font:500 10px/1 "Roboto Mono",monospace;color:var(--ink-2);background:var(--paper);padding:2px 5px;border-radius:3px}
+.blk.drive.detour{background:repeating-linear-gradient(135deg,#f2cfc9 0 5px,transparent 5px 10px);border-color:#eab8b0}
+.blk.drive.detour span{color:var(--high);background:var(--high-soft)}
+.blk.wait{border:1px dashed var(--line);background:transparent}
+.blk.wait span{font:500 9px/1 "Roboto Mono",monospace;color:var(--ink-3);padding:4px 6px;display:block}
+.blk.job{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--low);
+  padding:6px 8px;box-shadow:var(--shadow);overflow:hidden}
+.blk.job.hard{border-left-color:var(--high);background:linear-gradient(90deg,var(--high-soft),var(--card) 60%)}
+.blk.job.risk{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber-soft)}
+.blk.job.late{border-color:var(--high);box-shadow:0 0 0 2px var(--high-soft);
+  background:linear-gradient(90deg,var(--high-soft),var(--card) 70%)}
+.blk.job.done{opacity:.6}
+.blk.job .t{font:500 10px/1 "Roboto Mono",monospace;color:var(--ink-2)}
+.blk.job .n{font-weight:600;font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blk.job .s{font-size:11px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blk.job .hd{position:absolute;top:4px;right:4px;display:flex;align-items:center;gap:2px}
+.blk.job .seq{font:700 10px/1 "Roboto Mono",monospace;color:var(--ink-3)}
+.hardline{position:absolute;left:0;right:0;border-top:1px dashed var(--high);z-index:4}
+.hardline b{position:absolute;left:3px;top:-7px;background:var(--high);color:#fff;
+  font:700 9px/1 "Roboto Mono",monospace;padding:2px 4px;border-radius:3px}
+.nowline{position:absolute;left:0;right:0;border-top:2px solid var(--amber);z-index:7}
+.nowline b{position:absolute;right:3px;top:-8px;background:var(--amber);color:#fff;
+  font:700 9px/1 "Roboto Mono",monospace;padding:2px 4px;border-radius:3px}
+.dropline{position:absolute;left:4px;right:4px;height:3px;background:var(--low);border-radius:2px;z-index:9;
+  box-shadow:0 0 0 3px var(--low-soft)}
+.dropline b{position:absolute;left:0;top:-9px;background:var(--low);color:#fff;
+  font:700 9px/1 "Roboto Mono",monospace;padding:3px 5px;border-radius:3px}
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;background:var(--card);
+  border:1px solid var(--low);border-left:3px solid var(--low);border-radius:4px;padding:6px 9px;
+  font:600 12px/1.2 Inter,sans-serif;box-shadow:0 6px 18px rgba(22,32,43,.22);max-width:210px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transform:translate(-14px,-14px)}
+
+/* ---------------- map + alerts ---------------- */
+#map{flex:0 0 320px;background:var(--card-2);border-bottom:1px solid var(--line)}
+.leaflet-container{background:#dfe6ec;font:inherit}
+.leaflet-popup-content{margin:10px 12px;font-size:12px;line-height:1.5}
+.pin{width:25px;height:25px;border-radius:50% 50% 50% 3px;transform:rotate(-45deg);
+  display:flex;align-items:center;justify-content:center;border:2px solid #fff;
+  box-shadow:0 2px 5px rgba(0,0,0,.3)}
+.pin b{transform:rotate(45deg);font:700 11px/1 "Roboto Mono",monospace;color:#fff}
+
+.alert{border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--card);
+  border-radius:4px;padding:9px 10px;margin-bottom:7px;box-shadow:var(--shadow);position:relative}
+.alert.closure{border-left-color:var(--high)}
+.alert.problem{border-left-color:var(--high);background:var(--high-soft)}
+.alert .h{font-weight:600;font-size:12px;display:flex;justify-content:space-between;gap:8px;padding-right:18px}
+.alert .d{color:var(--ink-2);font-size:11.5px;margin-top:3px;line-height:1.45}
+.alert .x{position:absolute;top:5px;right:5px;background:none;border:none;color:var(--ink-3);font-size:15px;padding:1px 5px;border-radius:3px}
+.alert .x:hover{background:var(--card-2);color:var(--ink)}
+
+.empty{border:1px dashed var(--line);border-radius:5px;padding:22px 16px;text-align:center;
+  color:var(--ink-2);font-size:13px;background:var(--card)}
+.empty b{display:block;color:var(--ink);font-family:"Barlow Condensed",sans-serif;font-size:16px;
+  text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px}
+.err{background:var(--high-soft);border:1px solid #eab8b0;color:#8f2a1e;padding:9px 11px;
+  border-radius:4px;font-size:12.5px;margin-bottom:10px;line-height:1.45}
+.ok-note{background:var(--green-soft);border:1px solid #c2e2d1;color:#155f3b;padding:9px 11px;
+  border-radius:4px;font-size:12.5px;margin-bottom:10px}
+
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;
+  padding:0;width:min(560px,94vw);box-shadow:0 18px 50px rgba(22,32,43,.25)}
+dialog::backdrop{background:rgba(22,32,43,.42)}
+dialog .dh{padding:13px 16px;border-bottom:1px solid var(--line);background:var(--card-2)}
+dialog .dh h2{margin:0;font-size:16px;text-transform:uppercase;letter-spacing:.12em}
+dialog .db{padding:16px;max-height:68vh;overflow:auto;background:var(--paper)}
+dialog .df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;background:var(--card)}
+.hint{font-size:11.5px;color:var(--ink-2);line-height:1.55;margin-top:5px}
+.hint a{color:var(--low)}
+.hint code{background:var(--card-2);border:1px solid var(--line-soft);padding:1px 4px;border-radius:3px;font-size:11px}
+pre.snip{background:var(--bezel);color:#d6e2ec;padding:11px;border-radius:4px;overflow:auto;
+  font:400 11px/1.5 "Roboto Mono",monospace;margin:8px 0 0}
+
+/* ---------------- tech view ---------------- */
+#tech{display:none;flex:1;flex-direction:column;min-height:0;background:var(--paper)}
+#tech.on{display:flex}
+.tech-bar{padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);
+  display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tech-body{flex:1;overflow:auto;padding:12px;max-width:640px;width:100%;margin:0 auto}
+.tcard{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--low);
+  border-radius:6px;margin-bottom:11px;box-shadow:var(--shadow);overflow:hidden}
+.tcard.hard{border-left-color:var(--high)}
+.tcard.done{opacity:.6}
+.tcard.next{border-color:var(--low);box-shadow:0 0 0 2px var(--low-soft),var(--shadow)}
+.tcard .top{padding:12px 14px}
+.tcard .when{font:700 15px/1 "Roboto Mono",monospace;color:var(--ink)}
+.tcard .when em{font:500 11px/1 "Roboto Mono",monospace;color:var(--ink-2);font-style:normal;margin-left:7px}
+.tcard .who{font-weight:600;font-size:16px;margin-top:6px}
+.tcard .where{color:var(--ink-2);font-size:13px;margin-top:3px;line-height:1.4}
+.tcard .note{font-size:12.5px;color:var(--ink-2);margin-top:7px;padding-top:7px;border-top:1px solid var(--line-soft)}
+.tcard .acts{display:flex;border-top:1px solid var(--line-soft)}
+.tcard .acts a,.tcard .acts button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;
+  padding:13px 6px;background:var(--card);border:none;border-right:1px solid var(--line-soft);
+  color:var(--low);font:600 13px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;
+  letter-spacing:.07em;text-decoration:none;cursor:pointer}
+.tcard .acts a:last-child,.tcard .acts button:last-child{border-right:none}
+.tcard .acts a:hover,.tcard .acts button:hover{background:var(--low-soft)}
+.tcard .acts .did{color:var(--green)}
+.tcard .acts .did:hover{background:var(--green-soft)}
+.tech-sum{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px;
+  margin-bottom:12px;box-shadow:var(--shadow)}
+.tech-sum .row{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
+.tech-sum .row b{font-family:"Roboto Mono",monospace;font-size:12.5px}
+
+.tabs{display:none;border-bottom:1px solid var(--line);background:var(--card)}
+.tab{flex:1;background:none;border:none;border-bottom:2px solid transparent;color:var(--ink-2);padding:11px 4px;font-size:13px}
+.tab[aria-selected=true]{color:var(--low);border-bottom-color:var(--low)}
+
+/* ---------------- tech link (role=tech shared view) ---------------- */
+#tech-link{display:flex;flex-direction:column;height:100%}
+.tl-head{display:flex;align-items:center;gap:9px;padding:9px 14px;background:var(--bezel);color:#eaf0f5;flex:0 0 auto}
+.tl-body{flex:1;overflow:auto;padding:14px}
+.tl-status{flex:0 0 auto;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line);
+  font-size:12px;color:var(--ink-2)}
+
+@media (max-width:1140px){
+  main{grid-template-columns:1fr}
+  .tabs{display:flex}
+  .pane{border-right:none;display:none}
+  .pane.active{display:flex}
+  #map{flex:0 0 260px}
+  header{gap:8px}
+  header input[type=date]{width:135px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .blk{animation:rise .26s cubic-bezier(.2,.7,.3,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
+</style>
+</head>
+<body>
+
+<!-- ---------------- sign in / create shop ---------------- -->
+<div id="auth">
+  <header class="tl-head"><div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>Sign in</small></div></header>
+  <div class="tl-body" style="max-width:380px;margin:40px auto">
+    <div id="auth-err"></div>
+    <fieldset>
+      <legend id="auth-legend">Sign in</legend>
+      <label id="auth-backend-row" style="margin-bottom:8px" hidden><span>Backend address</span>
+        <input id="a-backend" placeholder="https://your-backend.example.com"></label>
+      <label id="auth-name-row" style="margin-bottom:8px" hidden><span>Your name</span><input id="a-name"></label>
+      <label id="auth-company-row" style="margin-bottom:8px" hidden><span>Shop name</span><input id="a-company" placeholder="optional"></label>
+      <label style="margin-bottom:8px"><span>Email</span><input id="a-email" type="email" autocomplete="username"></label>
+      <label style="margin-bottom:8px"><span>Password</span><input id="a-password" type="password" autocomplete="current-password"></label>
+      <button class="btn btn-primary" id="btn-auth-submit" style="width:100%">Sign in</button>
+    </fieldset>
+    <p class="hint" style="text-align:center"><a href="#" id="a-toggle">New shop? Create an account</a></p>
+  </div>
+</div>
+
+<div id="app" hidden>
+
+<header>
+  <div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>Service dispatch</small></div>
+  <div class="sp"></div>
+  <button class="btn btn-primary" id="btn-build">Calculate route</button>
+  <button class="hamburger" id="btn-menu" aria-expanded="false" aria-controls="menu"
+    aria-label="Menu"><i></i><i></i><i></i></button>
+</header>
+
+<div id="statusbar">
+  <span id="st-engine"><span class="dot idle"></span>Drive times: not calculated</span>
+  <span id="st-summary">No routes built yet.</span>
+  <span id="st-alerts"></span>
+  <span id="st-sync"></span>
+  <span id="st-account" style="margin-left:auto"></span>
+</div>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" data-pane="p-stops" aria-selected="false">Calls</button>
+  <button class="tab" role="tab" data-pane="p-board" aria-selected="true">Board</button>
+  <button class="tab" role="tab" data-pane="p-map" aria-selected="false">Map</button>
+</div>
+
+<main id="dispatch-view">
+  <section class="pane active" id="p-stops">
+    <div class="pane-head"><h2>Today's calls</h2><span class="count" id="cnt-stops">0</span>
+      <div style="flex:1"></div></div>
+    <div class="pane-body">
+      <button class="btn btn-primary" id="btn-new-call" style="width:100%;margin-bottom:12px">+ Add a call</button>
+      <div id="add-err"></div>
+      <div class="eyebrow" style="margin:14px 0 7px">All calls — drag onto a truck to place by hand</div>
+      <div id="stop-list"></div>
+    </div>
+  </section>
+
+  <section class="pane active" id="p-board">
+    <div class="pane-head"><h2>Board</h2><span class="count" id="cnt-board">—</span>
+      <div style="flex:1"></div>
+      <span class="eyebrow" style="display:flex;gap:11px;align-items:center">
+        <span><i style="display:inline-block;width:9px;height:9px;background:var(--low);border-radius:2px;margin-right:4px"></i>Window</span>
+        <span><i style="display:inline-block;width:9px;height:9px;background:var(--high);border-radius:2px;margin-right:4px"></i>Locked</span>
+      </span></div>
+    <div id="board"><div class="board-inner" id="board-inner"></div></div>
+  </section>
+
+  <section class="pane" id="p-map">
+    <div class="pane-head"><h2>Map</h2><div style="flex:1"></div>
+      <span class="count" id="cnt-alerts">0 alerts</span></div>
+    <div id="map"></div>
+    <div class="pane-body">
+      <div class="eyebrow" style="margin-bottom:8px">Problems &amp; road alerts</div>
+      <div id="alert-list"></div>
+    </div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<nav class="drawer" id="menu" hidden aria-label="Main menu">
+  <div class="drawer-head"><span class="eyebrow">Menu</span>
+    <button class="btn btn-ghost btn-sm" id="btn-menu-close" aria-label="Close menu">Close</button></div>
+  <div class="drawer-body">
+    <label style="margin-bottom:14px"><span>Service date</span>
+      <input type="date" id="f-date"></label>
+    <span class="eyebrow" style="display:block;margin-bottom:5px">View</span>
+    <div class="modes light" role="group" aria-label="View" style="margin-bottom:16px">
+      <button id="m-dispatch" aria-pressed="true">Dispatch</button>
+      <button id="m-tech" aria-pressed="false">Tech view</button>
+    </div>
+    <button class="drawer-item" id="btn-trucks">Trucks &amp; shifts</button>
+    <button class="drawer-item" id="btn-team" hidden>Team</button>
+    <button class="drawer-item" id="btn-demo">Load sample day</button>
+    <button class="drawer-item" id="btn-settings">Settings</button>
+    <button class="drawer-item" id="btn-logout">Sign out</button>
+  </div>
+</nav>
+
+<!-- ---------------- tech view ---------------- -->
+<div id="tech">
+  <div class="tech-bar">
+    <label style="flex:1;max-width:260px;margin:0"><span>Truck</span><select id="tech-truck"></select></label>
+    <div style="flex:1"></div>
+    <a class="btn btn-ghost btn-sm" id="tech-allmaps" target="_blank" rel="noopener">Whole day in Google Maps</a>
+  </div>
+  <div class="tech-body" id="tech-body"></div>
+</div>
+
+</div>
+
+<!-- ---------------- tech's own schedule (signed in as role=tech) ---------------- -->
+<div id="tech-link" hidden>
+  <header class="tl-head">
+    <div class="brand"><span class="gauge"></span><h1>Manifold</h1><small>My schedule</small></div>
+    <div class="sp"></div>
+    <button class="btn btn-onbezel btn-sm" id="btn-tech-logout">Sign out</button>
+  </header>
+  <div class="tl-status" id="tech-link-status"><span class="dot idle"></span>Loading…</div>
+  <div class="tl-body">
+    <div id="tech-link-body"></div>
+  </div>
+</div>
+
+<!-- ---------------- dialogs ---------------- -->
+<dialog id="dlg-call">
+  <div class="dh"><h2 id="call-title">Add a call</h2></div>
+  <div class="db">
+    <div id="call-err"></div>
+    <fieldset><legend>Customer</legend>
+      <label style="margin-bottom:8px"><span>Name or description</span>
+        <input id="f-name" placeholder="Ramirez — no cooling upstairs"></label>
+      <label style="margin-bottom:8px"><span>Address <em style="text-transform:none;letter-spacing:0;font-style:normal">or paste lat, lng</em></span>
+        <input id="f-addr" placeholder="1200 Main St, Dallas TX"></label>
+      <div class="field-row">
+        <label><span>Phone</span><input id="f-phone" placeholder="optional"></label>
+        <label><span>Time on site (min)</span><input type="number" id="f-dur" value="60" min="10" step="5"></label>
+      </div>
+      <label><span>Notes for the tech</span><input id="f-note" placeholder="Gate code, unit type, where to park…"></label>
+    </fieldset>
+    <fieldset><legend>Scheduling</legend>
+      <label style="margin-bottom:8px"><span>Priority</span><select id="f-pri">
+        <option value="2">Normal</option><option value="3">Emergency</option><option value="1">Fill-in</option></select></label>
+      <div class="seg" id="f-kind" style="margin-bottom:10px">
+        <button type="button" data-kind="flex" aria-pressed="true">Anytime in window</button>
+        <button type="button" data-kind="hard" aria-pressed="false">Locked time</button></div>
+      <div class="field-row" id="row-flex">
+        <label><span>Not before</span><input type="time" id="f-win-a" value="08:00"></label>
+        <label><span>Not after</span><input type="time" id="f-win-b" value="17:00"></label>
+      </div>
+      <div class="field-row" id="row-hard" style="display:none">
+        <label><span>Promised time</span><input type="time" id="f-hard" value="13:00"></label>
+        <label><span>Early arrival OK (min)</span><input type="number" id="f-early" value="15" min="0" step="5"></label>
+      </div>
+    </fieldset>
+  </div>
+  <div class="df">
+    <button class="btn btn-ghost" id="btn-call-delete" style="margin-right:auto;display:none">Delete call</button>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn btn-primary" id="btn-call-save">Save call</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-trucks">
+  <div class="dh"><h2>Trucks</h2></div>
+  <div class="db">
+    <div id="truck-list"></div>
+    <fieldset style="margin-top:12px"><legend>Add a truck</legend>
+      <div class="field-row"><label><span>Tech name</span><input id="t-name" placeholder="Dee"></label>
+        <label><span>Color</span><input type="color" id="t-color" value="#0a6fa6" style="padding:2px;height:36px"></label></div>
+      <label style="margin-bottom:8px"><span>Starts from</span><input id="t-addr" placeholder="Shop address, or lat, lng"></label>
+      <div class="field-row thirds">
+        <label><span>Shift start</span><input type="time" id="t-a" value="08:00"></label>
+        <label><span>Shift end</span><input type="time" id="t-b" value="17:00"></label>
+        <label><span>Lunch (min)</span><input type="number" id="t-lunch" value="30" min="0" step="15"></label></div>
+      <label style="margin-bottom:8px"><span>Assign to tech</span><select id="t-tech"><option value="">Unassigned</option></select></label>
+      <button class="btn btn-primary" id="btn-add-truck" style="width:100%">Add truck</button>
+    </fieldset>
+  </div>
+  <div class="df"><button class="btn" data-close>Done</button></div>
+</dialog>
+
+<dialog id="dlg-team">
+  <div class="dh"><h2>Team</h2></div>
+  <div class="db">
+    <div id="team-list"></div>
+    <fieldset style="margin-top:12px" id="team-add-fs"><legend>Add team member</legend>
+      <div id="team-err"></div>
+      <div class="field-row">
+        <label><span>Name</span><input id="tm-name"></label>
+        <label><span>Role</span><select id="tm-role">
+          <option value="tech">Tech (driver)</option><option value="dispatcher">Dispatcher</option></select></label>
+      </div>
+      <div class="field-row">
+        <label><span>Email</span><input id="tm-email" type="email"></label>
+        <label><span>Temporary password</span><input id="tm-password" placeholder="they should change this"></label>
+      </div>
+      <button class="btn btn-primary" id="btn-add-team" style="width:100%">Add to team</button>
+    </fieldset>
+  </div>
+  <div class="df"><button class="btn" data-close>Done</button></div>
+</dialog>
+
+<dialog id="dlg-settings">
+  <div class="dh"><h2>Settings</h2></div>
+  <div class="db">
+    <fieldset><legend>Routing service</legend>
+      <label style="margin-bottom:8px"><span>Server address</span>
+        <input id="s-server" placeholder="https://your-name.workers.dev"></label>
+      <p class="hint">Normally this is already filled in and you can ignore it. It points at your
+        shop's own routing service, which holds the map credentials so they're never exposed here.
+        Deployment steps are in the setup file that came with the app.</p>
+    </fieldset>
+    <fieldset><legend>Backup</legend>
+      <div class="field-row">
+        <button class="btn" id="btn-export" type="button">Save a backup file</button>
+        <button class="btn" id="btn-import" type="button">Restore from file</button>
+      </div>
+      <input type="file" id="file-import" accept="application/json" style="display:none">
+      <p class="hint">The board itself lives on the backend now, but geocoded addresses are cached in
+        this browser. A backup file is still worth keeping in case the backend is ever unreachable.</p>
+    </fieldset>
+    <fieldset><legend>Drive time assumptions</legend>
+      <div class="field-row">
+        <label><span>Buffer per stop</span><input type="number" id="s-buffer" value="8" min="0" step="1"></label>
+        <label><span>Traffic padding</span><select id="s-pad">
+          <option value="1">None</option><option value="1.15" selected>+15% city</option>
+          <option value="1.3">+30% rush hour</option></select></label></div>
+      <label><input type="checkbox" id="s-return" style="width:auto;margin-right:7px">Return to shop at end of day</label>
+    </fieldset>
+    <fieldset><legend>Account</legend>
+      <p class="hint" id="s-account-info"></p>
+      <p class="hint">Every dispatcher signed in to this shop's account sees the same board automatically —
+        there's no separate sync URL to configure anymore. Manage who's on the team from the
+        <b>Team</b> menu item (shop owner only).</p>
+    </fieldset>
+  </div>
+  <div class="df"><button class="btn btn-ghost" id="btn-wipe">Clear all data</button>
+    <button class="btn btn-primary" data-close>Save</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+
+/* ============================ 0. STORAGE ============================ */
+const Store = (() => {
+  const mem = {};
+  const hasWin = typeof window !== "undefined" && window.storage && typeof window.storage.get === "function";
+  let hasLS = false;
+  try { localStorage.setItem("__t","1"); localStorage.removeItem("__t"); hasLS = true; } catch(e){}
+  return {
+    async get(k){
+      if (hasWin){ try{ const r = await window.storage.get(k); return r ? JSON.parse(r.value) : null; }catch(e){} }
+      if (hasLS){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }catch(e){} }
+      return mem[k] ?? null;
+    },
+    async set(k,v){
+      const s = JSON.stringify(v);
+      if (hasWin){ try{ await window.storage.set(k,s); return; }catch(e){} }
+      if (hasLS){ try{ localStorage.setItem(k,s); return; }catch(e){} }
+      mem[k] = v;
+    }
+  };
+})();
+
+/* ============================ 0b. BACKEND AUTH ============================
+   The real backend (Express/SQLite) is the source of truth for who's allowed to
+   see what: a shop owner and their dispatchers share one board; a tech only ever
+   gets the slice the server hands back for their own login. There's no more
+   client-only "shared board" mode — a backend address is required.
+   ==================================================================== */
+const Backend = {
+  base(){ return (S.auth.url || "").replace(/\/+$/,""); },
+  ready(){ return !!Backend.base(); },
+  async call(path, opts={}){
+    const r = await fetch(Backend.base()+path, {
+      credentials:"include",
+      headers:{ "Content-Type":"application/json" },
+      ...opts
+    });
+    let body = null;
+    try{ body = await r.json(); }catch(e){}
+    if(!r.ok) throw new Error((body && body.error) || `Backend error (${r.status})`);
+    return body;
+  }
+};
+
+/* ============================ 1. STATE ============================ */
+const S = {
+  date: new Date().toISOString().slice(0,10),
+  trucks: [], jobs: [], routes: {}, unassigned: [], sim: {}, geom: {},
+  alerts: [], dismissed: [], geoCache: {}, team: [],
+  manual: false, matrixSrc: null, detours: [],
+  M: null, idxOf: null, rev: 0,
+  budget: { day:"", used:0 }, lastError:"",
+  auth: { url:"", user:null, tierLimits:null },
+  cfg: { server:"", buffer:8, pad:1.15, ret:false }
+};
+/* Set this once, when the shop deploys its routing service, and nobody ever sees a
+   settings screen again. Leave it empty and the app asks for it in Settings instead. */
+const DEFAULT_SERVER = "";
+
+const uid = () => Math.random().toString(36).slice(2,9);
+const COLORS = ["#0a6fa6","#bf3527","#9c6206","#1f7a4d","#6b4ea8","#0e8a8a"];
+
+/* ============================ 2. TIME ============================ */
+const toMin = s => { const [h,m] = String(s).split(":").map(Number); return h*60 + (m||0); };
+const toHHMM = m => { m = Math.round(m); return String(Math.floor(m/60)).padStart(2,"0")+":"+String(((m%60)+60)%60).padStart(2,"0"); };
+const to12 = m => { m = Math.round(m); let h = Math.floor(m/60); const mm = ((m%60)+60)%60;
+  const ap = h>=12 ? "p" : "a"; h = h%12 || 12; return h+":"+String(mm).padStart(2,"0")+ap; };
+const dur = m => { m = Math.round(m); return m<60 ? m+"m" : Math.floor(m/60)+"h"+(m%60?String(m%60).padStart(2,"0"):""); };
+const nowMin = () => { const d = new Date(); return d.getHours()*60 + d.getMinutes(); };
+const isToday = () => S.date === new Date().toISOString().slice(0,10);
+
+/* ============================ 3. GEOCODING ============================
+   ORS geocoder (Pelias) when a key is present, else Nominatim at 1 req/sec.
+   Either way each address is cached, so a repeat customer is never looked up twice.
+   ==================================================================== */
+const LATLNG_RE = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+
+/* Every network call goes through the shop's own endpoint. The map key lives there,
+   never in this file, so opening dev tools shows nothing worth stealing. */
+const API = {
+  base(){ return (S.cfg.server || DEFAULT_SERVER || "").replace(/\/+$/,""); },
+  ready(){ return !!API.base(); },
+  async call(path, body){
+    if(!API.ready()) throw new Error("NO_SERVER");
+    if(!Budget.take()) throw new Error("Daily routing limit reached on this device. It resets at midnight.");
+    let last;
+    for(let attempt=0; attempt<3; attempt++){
+      try{
+        const ctrl = new AbortController();
+        const timer = setTimeout(()=>ctrl.abort(), 20000);
+        const r = await fetch(API.base()+path, {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify(body), signal: ctrl.signal });
+        clearTimeout(timer);
+        if(r.status===429){ const j = await r.json().catch(()=>({}));
+          throw new Error(j.error || "The routing service is rate limited right now. Try again shortly."); }
+        if(r.status===402) throw new Error("This account's routing allowance is used up for the month.");
+        if(!r.ok) throw new Error("Routing service returned "+r.status);
+        return await r.json();
+      }catch(e){
+        last = e;
+        if(e.name==="AbortError") last = new Error("The routing service timed out.");
+        if(String(last.message).startsWith("Daily routing limit")) throw last;
+        if(attempt<2) await new Promise(r=>setTimeout(r, 600*(attempt+1)));
+      }
+    }
+    throw last || new Error("Could not reach the routing service.");
+  }
+};
+
+/* A runaway loop is a likelier way to burn the allowance than a thief, so the app
+   caps itself before the server ever has to. */
+const Budget = {
+  cap: 400,
+  today(){ return new Date().toISOString().slice(0,10); },
+  take(){
+    if(S.budget.day !== Budget.today()) S.budget = { day:Budget.today(), used:0 };
+    if(S.budget.used >= Budget.cap) return false;
+    S.budget.used++; save(); return true;
+  },
+  left(){ return S.budget.day === Budget.today() ? Math.max(0, Budget.cap - S.budget.used) : Budget.cap; }
+};
+
+/* ---- geocoding: cached forever, so a repeat customer costs nothing ----
+   With a routing service configured, lookups go through it. Without one, the app
+   falls back to OpenStreetMap's free public geocoder so it still works out of the
+   box — slower (one lookup per second) but no key and no setup. */
+let geoQueue = Promise.resolve();
+
+function geocode(addr){
+  const direct = LATLNG_RE.exec(addr);
+  if(direct) return Promise.resolve({ lat:+direct[1], lng:+direct[2], label:addr });
+  const key = addr.trim().toLowerCase();
+  if(S.geoCache[key]) return Promise.resolve(S.geoCache[key]);
+
+  const remember = hit => { S.geoCache[key] = hit; save(); return hit; };
+
+  if(API.ready()){
+    return API.call("/geocode", { q: addr }).then(j=>{
+      if(!j || j.lat==null) throw new Error("No match for that address. Add the city and state, or paste lat, lng.");
+      return remember({ lat:j.lat, lng:j.lng, label:j.label || addr });
+    });
+  }
+
+  geoQueue = geoQueue.then(() => new Promise(r => setTimeout(r, 1100)));
+  return geoQueue.then(async () => {
+    if(S.geoCache[key]) return S.geoCache[key];
+    const u = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(addr);
+    let r;
+    try{ r = await fetch(u, { headers:{ "Accept":"application/json" } }); }
+    catch(e){ throw new Error("Couldn't reach the address lookup service. Check your connection, or type coordinates as lat, lng."); }
+    if(!r.ok) throw new Error("Address lookup is busy right now. Try again in a moment, or type coordinates as lat, lng.");
+    const j = await r.json();
+    if(!j.length) throw new Error("No match for that address. Add the city and state, or type coordinates as lat, lng.");
+    return remember({ lat:+j[0].lat, lng:+j[0].lon, label:j[0].display_name });
+  });
+}
+
+/* ============================ 4. DISTANCE MATRIX ============================ */
+function haversine(a,b){
+  const R=6371, rad=Math.PI/180;
+  const dLat=(b.lat-a.lat)*rad, dLng=(b.lng-a.lng)*rad;
+  const s=Math.sin(dLat/2)**2 + Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function straightMatrix(pts){
+  const n=pts.length, T=[];
+  for(let i=0;i<n;i++){ T[i]=[];
+    for(let j=0;j<n;j++) T[i][j] = i===j ? 0 : (haversine(pts[i],pts[j])*1.32/42)*60 + 1.5; }
+  return { T, src:"estimate" };
+}
+
+/* The map provider caps a matrix request at 25 points, so a big day is cut into
+   blocks and stitched back together rather than silently truncated. */
+async function realMatrix(pts){
+  const n = pts.length, CH = 12;
+  const T = Array.from({length:n},()=>new Array(n).fill(0));
+  const chunks = [];
+  for(let i=0;i<n;i+=CH) chunks.push([...Array(Math.min(CH,n-i)).keys()].map(k=>i+k));
+  for(const A of chunks){
+    for(const B of chunks){
+      const idx = A.concat(B.filter(x=>!A.includes(x)));
+      const j = await API.call("/matrix", {
+        coords: idx.map(i=>[+pts[i].lng.toFixed(6), +pts[i].lat.toFixed(6)]),
+        sources: A.map(a=>idx.indexOf(a)),
+        destinations: B.map(b=>idx.indexOf(b))
+      });
+      if(!j.durations) throw new Error("The routing service sent back an unusable answer.");
+      A.forEach((a,ai)=>B.forEach((b,bi)=>{
+        const v = j.durations[ai] && j.durations[ai][bi];
+        T[a][b] = (v==null) ? haversine(pts[a],pts[b])/42*60 : v/60;
+      }));
+    }
+  }
+  return { T, src:"live" };
+}
+
+async function buildMatrix(pts){
+  let m;
+  try{ m = await realMatrix(pts); S.lastError = ""; }
+  catch(e){
+    m = straightMatrix(pts);
+    m.note = e.message==="NO_SERVER"
+      ? "not connected to a routing service"
+      : e.message;
+  }
+  const pad = S.cfg.pad || 1;
+  for(let i=0;i<m.T.length;i++) for(let j=0;j<m.T.length;j++) m.T[i][j] = i===j ? 0 : m.T[i][j]*pad;
+  return m;
+}
+
+/* ============================ 5. SIMULATOR ============================ */
+function simulate(truck, seq, M, idxOf, startAt, soft){
+  const buf = S.cfg.buffer || 0;
+  let clock = (startAt ?? truck.a), cur = idxOf.truck[truck.id], drive = 0, wait = 0;
+  const stops = [], violations = [];
+  let lunchLeft = truck.lunch || 0;
+
+  for (const jid of seq){
+    const job = S.jobs.find(j=>j.id===jid);
+    if(!job) continue;
+    const ji = idxOf.job[jid];
+    if(ji === undefined){
+      if(!soft) return { ok:false, why:"a call is missing coordinates" };
+      continue;
+    }
+    const leg = M.T[cur][ji] + buf;
+    let arrive = clock + leg;
+
+    // Slide lunch into the first gap after 11:30 that doesn't break a promise.
+    if (lunchLeft && arrive > 11*60+30){
+      const lim = job.kind==="hard" ? job.hard : job.winB;
+      if (arrive + lunchLeft <= lim){ arrive += lunchLeft; lunchLeft = 0; }
+    }
+
+    let start, late = 0;
+    if (job.kind === "hard"){
+      if (arrive > job.hard){
+        if(!soft) return { ok:false, why:`${job.name||"A locked call"} would run ${dur(arrive-job.hard)} late` };
+        late = arrive - job.hard;
+        violations.push({ jid, late, why:`${job.name||"Locked call"} runs ${dur(late)} past its ${to12(job.hard)} promise` });
+        start = arrive;
+      } else {
+        const earliest = job.hard - (job.early||0);
+        if (arrive < earliest){ wait += earliest - arrive; start = earliest; } else start = arrive;
+      }
+    } else {
+      if (arrive > job.winB){
+        if(!soft) return { ok:false, why:`${job.name||"A call"} would miss its ${to12(job.winB)} cutoff` };
+        late = arrive - job.winB;
+        violations.push({ jid, late, why:`${job.name||"Call"} arrives ${dur(late)} after its ${to12(job.winB)} cutoff` });
+        start = arrive;
+      } else {
+        if (arrive < job.winA){ wait += job.winA - arrive; start = job.winA; } else start = arrive;
+      }
+    }
+    const end = start + job.dur;
+    drive += leg;
+    stops.push({ type:"job", jid, arrive, start, end, leg, late,
+      risk: !late && (job.kind==="hard" ? (job.hard - arrive) < 12 : (job.winB - arrive) < 25) });
+    clock = end; cur = ji;
+  }
+
+  let home = 0;
+  if (S.cfg.ret && seq.length){ home = M.T[cur][idxOf.truck[truck.id]]; clock += home; }
+  const over = clock - truck.b;
+  if (over > 75 && !soft) return { ok:false, why:"pushes more than an hour past the shift" };
+
+  // No sense leaving the shop at 8:00 for a 10:00 appointment.
+  const first = stops[0];
+  if (startAt === undefined && first && first.start - first.arrive > 3){
+    const later = simulate(truck, seq, M, idxOf, truck.a + (first.start - first.arrive), soft);
+    if (later.ok && (later.violations||[]).length <= violations.length) return later;
+  }
+  return { ok:true, stops, drive, wait, home, finish:clock, violations,
+           over:Math.max(0,over), depart:(startAt ?? truck.a) };
+}
+
+/* ============================ 6. OPTIMIZER ============================ */
+function buildIndex(){
+  const jobs = S.jobs.filter(j=>j.lat!=null);
+  const trucks = S.trucks.filter(t=>t.lat!=null);
+  const pts = [], idxOf = { truck:{}, job:{} };
+  trucks.forEach(t=>{ idxOf.truck[t.id]=pts.length; pts.push({lat:t.lat,lng:t.lng}); });
+  jobs.forEach(j=>{ idxOf.job[j.id]=pts.length; pts.push({lat:j.lat,lng:j.lng}); });
+  return { jobs, trucks, pts, idxOf };
+}
+
+async function optimize(){
+  const { jobs, trucks, pts, idxOf } = buildIndex();
+  if(!trucks.length) throw new Error("Add at least one truck with a start address.");
+  if(!jobs.length) throw new Error("Add at least one call.");
+
+  const M = await buildMatrix(pts);
+  S.M = M; S.idxOf = idxOf; S.matrixSrc = M.src; S.matrixNote = M.note || "";
+
+  const routes = {}; trucks.forEach(t=>routes[t.id]=[]);
+  const unassigned = [];
+
+  // Locked appointments form the skeleton. Emergencies next, then the tightest windows.
+  const ordered = jobs.slice().sort((a,b)=>{
+    if(a.kind!==b.kind) return a.kind==="hard" ? -1 : 1;
+    if(a.kind==="hard") return a.hard - b.hard;
+    if(a.pri!==b.pri) return b.pri - a.pri;
+    return (a.winB-a.winA) - (b.winB-b.winA);
+  });
+
+  for(const job of ordered){
+    let best = null;
+    for(const t of trucks){
+      const seq = routes[t.id];
+      const base = seq.length ? (simulate(t,seq,M,idxOf).drive||0) : 0;
+      for(let pos=0; pos<=seq.length; pos++){
+        const trial = seq.slice(0,pos).concat([job.id], seq.slice(pos));
+        const sim = simulate(t, trial, M, idxOf);
+        if(!sim.ok) continue;
+        const cost = (sim.drive - base) + sim.over*2.5 + sim.wait*0.25;
+        if(!best || cost < best.cost) best = { cost, tid:t.id, trial };
+      }
+    }
+    if(best) routes[best.tid] = best.trial;
+    else unassigned.push({ jid:job.id, why:reasonFor(job) });
+  }
+
+  // Rebalance across trucks. Idle waiting counts against the score, so a truck
+  // babysitting two locked appointments gets its dead time backfilled.
+  const costOf = rs => {
+    let c = 0;
+    for(const t of trucks){
+      const s = simulate(t, rs[t.id], M, idxOf);
+      if(!s.ok) return Infinity;
+      c += s.drive + s.wait*0.6 + s.over*3;
+    }
+    return c;
+  };
+  let bestCost = costOf(routes);
+  for(let pass=0; pass<6; pass++){
+    let improved = false;
+    outer:
+    for(const from of trucks){
+      for(let i=0; i<routes[from.id].length; i++){
+        const jid = routes[from.id][i];
+        for(const to of trucks){
+          const lim = (to.id===from.id) ? routes[to.id].length-1 : routes[to.id].length;
+          for(let pos=0; pos<=lim; pos++){
+            const trial = {};
+            trucks.forEach(t=>trial[t.id] = routes[t.id].slice());
+            trial[from.id].splice(i,1);
+            trial[to.id].splice(pos,0,jid);
+            const c = costOf(trial);
+            if(c < bestCost - 0.5){
+              trucks.forEach(t=>routes[t.id] = trial[t.id]);
+              bestCost = c; improved = true;
+              continue outer;
+            }
+          }
+        }
+      }
+    }
+    if(!improved) break;
+  }
+
+  S.routes = routes; S.unassigned = unassigned; S.manual = false;
+  resimulate();
+}
+function reasonFor(job){
+  return job.kind==="hard"
+    ? `Nobody can reach it by ${to12(job.hard)}. Move the promise or add a truck.`
+    : `No truck has room before ${to12(job.winB)}. Widen the window or push it to tomorrow.`;
+}
+function resimulate(){
+  if(!S.M || !S.idxOf) return;
+  S.sim = {};
+  S.trucks.filter(t=>t.lat!=null).forEach(t=>{
+    const seq = S.routes[t.id]||[];
+    const strict = simulate(t, seq, S.M, S.idxOf);
+    // A hand-placed stop may break a promise. Show the day anyway, clearly marked,
+    // rather than blanking the column and making the dispatcher think work vanished.
+    S.sim[t.id] = strict.ok ? strict : simulate(t, seq, S.M, S.idxOf, undefined, true);
+  });
+}
+
+/* ============================ 6b. AUTO ROUTING ============================
+   Adding an address should be the whole job. The board re-plans itself a moment
+   after the last edit, so nobody has to remember to press anything.
+
+   One exception: once a dispatcher has dragged something by hand, their order is
+   treated as intentional. New calls are slotted into the cheapest legal gap around
+   it instead of the day being torn up and rebuilt.
+   ========================================================================= */
+let autoTimer = null;
+function scheduleAuto(reason){
+  clearTimeout(autoTimer);
+  setBusy(true, reason || "Calculating…");
+  autoTimer = setTimeout(runAuto, 900);
+}
+async function runAuto(){
+  const jobs = S.jobs.filter(j=>j.lat!=null);
+  const trucks = S.trucks.filter(t=>t.lat!=null);
+  if(!jobs.length || !trucks.length){ setBusy(false); render(); return; }
+  try{
+    if(S.manual) await insertLoose();
+    else { await optimize(); await traceRoads(); }
+  }catch(e){ S.lastError = e.message; }
+  setBusy(false);
+  render(); save(); pushSync();
+}
+
+/* Slot any unplaced calls into an existing hand-built plan without reordering it. */
+async function insertLoose(){
+  const { pts, idxOf } = buildIndex();
+  if(!S.M || Object.keys(S.idxOf?.job||{}).length !== Object.keys(idxOf.job).length){
+    S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src; S.matrixNote = S.M.note||"";
+  }
+  const M = S.M, ix = S.idxOf;
+  const placed = new Set(Object.values(S.routes).flat());
+  const loose = S.jobs.filter(j=>j.lat!=null && !placed.has(j.id));
+  const trucks = S.trucks.filter(t=>t.lat!=null);
+
+  for(const job of loose){
+    let best = null, fallback = null;
+    for(const t of trucks){
+      const seq = S.routes[t.id] || [];
+      const base = seq.length ? (simulate(t,seq,M,ix,undefined,true).drive||0) : 0;
+      for(let pos=0; pos<=seq.length; pos++){
+        const trial = seq.slice(0,pos).concat([job.id], seq.slice(pos));
+        const strict = simulate(t, trial, M, ix);
+        if(strict.ok){
+          const cost = (strict.drive - base) + strict.over*2.5 + strict.wait*0.25;
+          if(!best || cost < best.cost) best = { cost, tid:t.id, trial };
+        } else if(!best){
+          const softer = simulate(t, trial, M, ix, undefined, true);
+          const cost = softer.violations.length*1000 + (softer.drive - base);
+          if(!fallback || cost < fallback.cost) fallback = { cost, tid:t.id, trial };
+        }
+      }
+    }
+    const pick = best || fallback;
+    if(pick){
+      S.routes[pick.tid] = pick.trial;
+      S.unassigned = S.unassigned.filter(u=>u.jid!==job.id);
+    } else if(!S.unassigned.some(u=>u.jid===job.id)){
+      S.unassigned.push({ jid:job.id, why:reasonFor(job) });
+    }
+  }
+  resimulate();
+  await traceRoads();
+}
+
+function setBusy(on, label){
+  const b = $("#btn-build");
+  if(!b) return;
+  b.disabled = !!on;
+  b.textContent = on ? (label || "Calculating…") : "Calculate route";
+  $("#st-engine").style.opacity = on ? ".55" : "1";
+}
+
+/* ============================ 7. REAL ROADS ============================
+   The order is optimised on the matrix, then the actual driving line is fetched with
+   live traffic, which already reflects closures and construction. The true leg times
+   are written back and the day is re-timed, so a detour shows up in the ETAs instead
+   of quietly turning the schedule into a lie.
+   ====================================================================== */
+async function traceRoads(){
+  S.geom = {}; S.detours = [];
+  if(!API.ready() || !S.M) return;
+  for(const t of S.trucks.filter(t=>t.lat!=null)){
+    const seq = S.routes[t.id] || [];
+    if(!seq.length) continue;
+    const coords = [[t.lng,t.lat]];
+    seq.forEach(jid=>{ const j = S.jobs.find(x=>x.id===jid); if(j) coords.push([j.lng,j.lat]); });
+    if(S.cfg.ret) coords.push([t.lng,t.lat]);
+    if(coords.length > 25) continue;
+    try{
+      const j = await API.call("/directions", { coords });
+      const rt = j.routes && j.routes[0];
+      if(!rt) continue;
+      if(rt.geometry && rt.geometry.coordinates)
+        S.geom[t.id] = rt.geometry.coordinates.map(c=>[c[1],c[0]]);
+      let cur = S.idxOf.truck[t.id];
+      (rt.legs||[]).forEach((leg,i)=>{
+        const jid = seq[i]; if(jid===undefined) return;
+        const ji = S.idxOf.job[jid]; if(ji===undefined) return;
+        const real = (leg.duration/60) * (S.cfg.pad||1);
+        if(real > S.M.T[cur][ji] + 6)
+          S.detours.push({ tid:t.id, jid, extra: real - S.M.T[cur][ji] });
+        S.M.T[cur][ji] = real;
+        cur = ji;
+      });
+    }catch(e){ console.warn("directions:", e.message); }
+  }
+  resimulate();
+}
+
+/* ============================ 8. BACKUP ============================
+   Browser storage can be cleared by the person, the browser or the OS. A day's
+   dispatch is worth more than that, so it can always be written to a real file.
+   ==================================================================== */
+function exportBoard(){
+  const blob = new Blob([JSON.stringify({
+    v:2, saved:new Date().toISOString(), date:S.date,
+    trucks:S.trucks, jobs:S.jobs, routes:S.routes, geoCache:S.geoCache, cfg:{...S.cfg, server:S.cfg.server}
+  },null,2)], { type:"application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `dispatch-${S.date}.json`;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+async function importBoard(file){
+  const d = JSON.parse(await file.text());
+  if(!d || !Array.isArray(d.jobs)) throw new Error("That file isn't a dispatch backup.");
+  Object.assign(S,{ date:d.date||S.date, trucks:d.trucks||[], jobs:d.jobs||[],
+    routes:d.routes||{}, geoCache:d.geoCache||{}, cfg:{...S.cfg, ...(d.cfg||{})} });
+  $("#f-date").value = S.date;
+  const { pts, idxOf } = buildIndex();
+  S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src; S.matrixNote = S.M.note||"";
+  resimulate(); render(); save();
+}
+
+/* ============================ 9. RENDER ============================ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* Google Maps takes an origin, a destination and up to nine waypoints in the URL.
+   Beyond that it silently drops stops, so a long day is split into two links. */
+function gmapsNav(j){
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=`
+    + encodeURIComponent(j.lat!=null ? `${j.lat},${j.lng}` : j.addr);
+}
+function gmapsLegs(t, seq){
+  const jobs = seq.map(id=>S.jobs.find(j=>j.id===id)).filter(j=>j&&j.lat!=null);
+  if(!jobs.length) return [];
+  const legs = [];
+  let origin = { lat:t.lat, lng:t.lng }, rest = jobs.slice();
+  while(rest.length){
+    const chunk = rest.slice(0,10);
+    rest = rest.slice(10);
+    const dest = chunk[chunk.length-1];
+    const way = chunk.slice(0,-1).map(j=>`${j.lat},${j.lng}`).join("|");
+    legs.push(`https://www.google.com/maps/dir/?api=1&travelmode=driving`
+      + `&origin=${origin.lat},${origin.lng}&destination=${dest.lat},${dest.lng}`
+      + (way ? `&waypoints=${encodeURIComponent(way)}` : ""));
+    origin = dest;
+  }
+  return legs;
+}
+function gmapsDay(t, seq){ return gmapsLegs(t,seq)[0] || "#"; }
+
+function render(){ renderStops(); renderBoard(); bindBoardScroll(); renderAlerts(); renderMap(); renderTech(); renderStatus(); }
+
+function renderStatus(){
+  const total = Object.values(S.routes).reduce((n,r)=>n+r.length,0);
+  const bad = Object.values(S.sim).some(s=>s && !s.ok);
+  const drive = Object.values(S.sim).reduce((n,s)=>n+(s?.drive||0),0);
+  $("#st-summary").innerHTML = total
+    ? `<b>${total}</b> stops · <b>${dur(drive)}</b> drive`
+      + (S.manual ? ` · <b style="color:var(--amber)">hand-edited</b>` : "")
+      + (S.unassigned.length ? ` · <b style="color:var(--amber)">${S.unassigned.length} unplaced</b>` : "")
+    : "No routes built yet.";
+  const src = { live:"real roads, live traffic", estimate:"straight-line estimate" }[S.matrixSrc] || "not calculated";
+  $("#st-engine").innerHTML = `<span class="dot ${bad?"bad":S.matrixSrc==="live"?"ok":S.matrixSrc?"warn":"idle"}"></span>Drive times: ${src}`;
+  const det = S.detours.length;
+  $("#st-alerts").innerHTML = det
+    ? `<span class="dot warn"></span>routed around ${det} slow stretch${det>1?"es":""}`
+    : (S.matrixSrc==="live" ? `<span class="dot ok"></span>live traffic` : "");
+  $("#st-sync").innerHTML = Backend.ready() && S.auth.user
+    ? `<span class="dot ${S.syncBad?"bad":"ok"}"></span>Board ${S.syncBad?"offline":"in sync"}` : "";
+  $("#cnt-stops").textContent = S.jobs.length;
+  $("#cnt-board").textContent = total ? total+" stops" : "—";
+  $("#cnt-alerts").textContent = S.alerts.length + " alerts";
+  const acc = $("#st-account");
+  if(acc && S.auth.user){
+    const limit = S.auth.tierLimits ? ` · ${S.trucks.length}/${S.auth.tierLimits.maxTrucks} trucks` : "";
+    acc.textContent = `${S.auth.user.accountName || "Shop"} · ${S.auth.user.tier || ""} tier${limit} · ${S.auth.user.name} (${S.auth.user.role})`;
+  }
+}
+
+function placement(){
+  const p = {};
+  Object.entries(S.routes).forEach(([tid,seq])=>seq.forEach((jid,i)=>p[jid]={tid,i}));
+  return p;
+}
+
+function renderStops(){
+  const box = $("#stop-list");
+  if(!S.jobs.length){
+    box.innerHTML = `<div class="empty"><b>No calls yet</b>Add today's service calls above, or load the sample day to see how the board behaves.</div>`;
+    return;
+  }
+  const place = placement();
+  box.innerHTML = S.jobs.map(j=>{
+    const p = place[j.id], t = p && S.trucks.find(x=>x.id===p.tid);
+    const why = S.unassigned.find(u=>u.jid===j.id)?.why;
+    return `<div class="stop ${j.kind==="hard"?"hard":""} ${why?"unassigned":""} ${j.done?"done":""}" data-jid="${j.id}">
+      <button class="x" data-del="${j.id}" aria-label="Remove call">×</button>
+      <button class="edit" data-edit="${j.id}" aria-label="Edit ${esc(j.name||"call")}">Edit</button>
+      <div class="nm"><span class="grip" data-drag="${j.id}" title="Drag onto a truck">⣿</span>
+        ${esc(j.name||"Untitled call")}
+        ${j.kind==="hard"?`<span class="tag hard">${to12(j.hard)} locked</span>`:""}
+        ${j.pri===3?`<span class="tag emg">Emergency</span>`:""}
+        ${j.done?`<span class="tag done">Done</span>`:""}</div>
+      <div class="ad">${esc(j.addr)}${j.lat==null?` <span style="color:var(--amber)">· looking up…</span>`:""}</div>
+      <div class="meta"><span>${dur(j.dur)} on site</span>
+        ${j.kind==="flex"?`<span>${to12(j.winA)}–${to12(j.winB)}</span>`:`<span class="lock">by ${to12(j.hard)}</span>`}
+        ${t?`<span style="color:${t.color};font-weight:700">${esc(t.name.split(" ")[0])} #${p.i+1}</span>`:``}</div>
+      ${why?`<div class="meta" style="color:var(--amber);margin-top:6px;line-height:1.4">${esc(why)}</div>`:""}
+    </div>`;
+  }).join("");
+}
+
+function renderBoard(){
+  const inner = $("#board-inner");
+  const trucks = S.trucks.filter(t=>t.lat!=null);
+  const any = Object.values(S.routes).some(r=>r && r.length);
+  if(!trucks.length){
+    inner.innerHTML = `<div style="padding:36px 20px;width:100%"><div class="empty">
+      <b>No trucks yet</b>Open <em>Trucks</em> on the left and add at least one, then add today's calls.</div></div>`;
+    return;
+  }
+  const A = Math.min(...trucks.map(t=>t.a)) - 25;
+  BOARD.A = A;
+  const B = Math.max(...trucks.map(t=>Math.max(t.b, S.sim[t.id]?.finish||t.b))) + 30;
+  const PX = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--px-min")) || 1.2;
+  BOARD.PX = PX;
+  const H = (B-A)*PX, y = m => (m-A)*PX;
+
+  // Ticks sit inside their own canvas beneath a header of identical height to the
+  // truck headers, so an hour label always lines up with the block beside it.
+  let ticks = "";
+  for(let m = Math.ceil(A/15)*15; m <= B; m += 15){
+    const hour = m%60===0, half = m%30===0;
+    if(half) ticks += `<div class="tick ${hour?"hour":""}" style="top:${y(m)}px">${hour?to12(m):"·"}</div>`;
+    ticks += `<div class="grid ${half?"":"minor"}" style="top:${y(m)}px"></div>`;
+  }
+  const showNow = isToday() && nowMin()>A && nowMin()<B;
+
+  const cols = trucks.map(t=>{
+    const sim = S.sim[t.id], seq = S.routes[t.id]||[];
+    let blocks = "";
+    if(sim && sim.ok){
+      sim.stops.forEach((s,i)=>{
+        const job = S.jobs.find(j=>j.id===s.jid);
+        if(!job) return;
+        const det = S.detours.find(d=>d.jid===s.jid && d.tid===t.id);
+        blocks += `<div class="blk drive ${det?"detour":""}" style="top:${y(s.arrive-s.leg)}px;height:${Math.max(s.leg*PX,15)}px">
+          <span>${dur(s.leg)}${det?" · detour":""}</span></div>`;
+        if(s.start - s.arrive > 3)
+          blocks += `<div class="blk wait" style="top:${y(s.arrive)}px;height:${(s.start-s.arrive)*PX}px">
+            <span>hold ${dur(s.start-s.arrive)}</span></div>`;
+        blocks += `<div class="blk job ${job.kind==="hard"?"hard":""} ${s.risk?"risk":""} ${s.late?"late":""} ${job.done?"done":""}"
+          data-jid="${job.id}" data-tid="${t.id}"
+          style="top:${y(s.start)}px;height:${Math.max(job.dur*PX,38)}px;border-left-color:${job.kind==="hard"?"var(--high)":t.color}">
+          <div class="hd"><span class="seq">${i+1}</span>
+            <button class="bedit" data-edit="${job.id}" aria-label="Edit call" title="Edit">✎</button>
+            <span class="grip" data-drag="${job.id}">⣿</span></div>
+          <div class="t mono">${to12(s.start)}–${to12(s.end)}${s.late?` <b style="color:var(--high)">+${dur(s.late)} late</b>`:""}</div>
+          <div class="n">${esc(job.name||"Call")}</div>
+          <div class="s">${esc((job.addr||"").split(",")[0])}</div></div>`;
+        if(job.kind==="hard")
+          blocks += `<div class="hardline" style="top:${y(job.hard)}px"><b>${to12(job.hard)}</b></div>`;
+      });
+      if(sim.over>0)
+        blocks += `<div class="blk" style="top:${y(t.b)}px;height:${sim.over*PX}px;
+          background:repeating-linear-gradient(135deg,var(--high-soft) 0 6px,transparent 6px 12px);
+          border:1px solid var(--high);border-radius:4px">
+          <span style="font:700 10px/1 'Roboto Mono',monospace;color:var(--high);padding:5px 7px;display:block">+${dur(sim.over)} overtime</span></div>`;
+    } else if (!any){
+      blocks = `<div style="padding:18px 10px;color:var(--ink-3);font-size:12px;text-align:center">Empty</div>`;
+    }
+    const onsite = seq.reduce((n,id)=>n+(S.jobs.find(j=>j.id===id)?.dur||0),0);
+    const tech = t.assignedUserId ? S.team.find(m=>m.id===t.assignedUserId) : null;
+    return `<div class="truck" data-tid="${t.id}">
+      <div class="truck-head" style="border-top:3px solid ${t.color}">
+        <div class="tn"><span class="nmtxt">${esc(t.name)}</span>
+          ${(sim?.violations||[]).length?`<span class="tag hard">${sim.violations.length} late</span>`:""}
+          ${seq.length?`<a class="maplink" href="${gmapsDay(t,seq)}" target="_blank" rel="noopener" title="Open this route in Google Maps">Maps</a>`:""}</div>
+        <div class="ts">${seq.length} stops · ${dur(sim?.drive||0)} drive · ${dur(onsite)} on site</div>
+        <div class="ts">${sim?.ok ? `out ${to12(sim.depart)} · back ${to12(sim.finish)}` : `shift ${to12(t.a)}–${to12(t.b)}`}${tech?` · ${esc(tech.name)}`:""}</div></div>
+      <div class="truck-canvas" data-canvas="${t.id}" style="height:${H}px">${blocks}
+        ${showNow?`<div class="nowline" style="top:${y(nowMin())}px"><b>now</b></div>`:""}</div></div>`;
+  }).join("");
+
+  inner.innerHTML = `<div class="ruler"><div class="ruler-head"></div>`
+    + `<div class="ruler-canvas" style="height:${H}px">${ticks}</div></div>${cols}`;
+}
+
+function renderAlerts(){
+  const box = $("#alert-list");
+  let html = "";
+
+  if(S.matrixNote)
+    html += `<div class="err"><b>Estimated drive times only</b> — ${esc(S.matrixNote)}. The board still works, but treat the clock as approximate until this clears.</div>`;
+
+  S.unassigned.forEach(u=>{
+    const j = S.jobs.find(x=>x.id===u.jid);
+    html += `<div class="alert problem"><div class="h"><span>Couldn't place ${esc(j?.name||"a call")}</span></div>
+      <div class="d">${esc(u.why)}</div></div>`;
+  });
+  Object.entries(S.sim).forEach(([tid,s])=>{
+    const t = S.trucks.find(x=>x.id===tid);
+    (s?.violations||[]).forEach(v=>{
+      html += `<div class="alert problem"><div class="h"><span>${esc(t?.name||"Truck")} — promise broken</span></div>
+        <div class="d">${esc(v.why)}. Drag it earlier, or onto another truck.</div></div>`;
+    });
+    if(s && s.over > 0 && (s.violations||[]).length)
+      html += `<div class="alert"><div class="h"><span>${esc(t?.name||"Truck")} runs long</span>
+        <span class="mono" style="font-size:11px">+${dur(s.over)}</span></div>
+        <div class="d">Finishes past the end of the shift.</div></div>`;
+  });
+  if(Budget.left() < 60)
+    html += `<div class="alert"><div class="h"><span>Routing calls running low</span>
+      <span class="mono" style="font-size:11px">${Budget.left()} left today</span></div>
+      <div class="d">This device's daily safety cap resets at midnight.</div></div>`;
+  const dets = S.detours.filter(d=>d.jid);
+  if(dets.length)
+    html += `<div class="alert closure"><div class="h"><span>${dets.length} leg${dets.length>1?"s":""} slower than planned</span>
+      <span class="mono" style="font-size:11px;color:var(--amber)">+${dur(dets.reduce((n,d)=>n+d.extra,0))}</span></div>
+      <div class="d">Live traffic or a closure added time. The board already reflects it.</div></div>`;
+
+  if(!html){
+    box.innerHTML = `<div class="empty"><b>Nothing flagged</b>Every problem with today's schedule shows up here — broken promises, unplaced calls and detours.</div>`;
+    return;
+  }
+  box.innerHTML = html;
+}
+
+let boardScrollBound = false;
+function bindBoardScroll(){
+  if(boardScrollBound) return;
+  const b = $("#board"); if(!b) return;
+  b.addEventListener("scroll", () => {
+    b.classList.toggle("scrolled", b.scrollTop > 30);
+  }, { passive:true });
+  boardScrollBound = true;
+}
+
+/* ---------- map ---------- */
+let map, layer, mapFailed = false;
+function renderMap(){
+  if(!window.L || mapFailed) return;
+  if(!map){
+    try{
+      map = L.map("map",{ zoomControl:true }).setView([32.79,-96.80],10);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+        maxZoom:19, attribution:'&copy; OpenStreetMap contributors'
+      }).addTo(map);
+    }catch(e){ mapFailed = true; return; }
+  }
+  if(layer) layer.remove();
+  layer = L.layerGroup().addTo(map);
+  const bounds = [];
+
+  S.trucks.filter(t=>t.lat!=null).forEach(t=>{
+    L.circleMarker([t.lat,t.lng],{radius:8,color:t.color,weight:3,fillColor:"#fff",fillOpacity:1})
+      .bindPopup(`<b>${esc(t.name)}</b><br>Starts here`).addTo(layer);
+    bounds.push([t.lat,t.lng]);
+  });
+
+  Object.entries(S.routes).forEach(([tid,seq])=>{
+    const t = S.trucks.find(x=>x.id===tid); if(!t) return;
+    if(S.geom[tid] && S.geom[tid].length){
+      L.polyline(S.geom[tid],{color:t.color,weight:5,opacity:.8}).addTo(layer);
+      S.geom[tid].forEach(p=>bounds.push(p));
+    } else {
+      const line = [[t.lat,t.lng]];
+      seq.forEach(jid=>{ const j = S.jobs.find(x=>x.id===jid); if(j&&j.lat!=null) line.push([j.lat,j.lng]); });
+      if(S.cfg.ret) line.push([t.lat,t.lng]);
+      if(line.length>1) L.polyline(line,{color:t.color,weight:3,opacity:.6,dashArray:"7 5"}).addTo(layer);
+    }
+    const sim = S.sim[tid];
+    seq.forEach((jid,i)=>{
+      const j = S.jobs.find(x=>x.id===jid); if(!j||j.lat==null) return;
+      bounds.push([j.lat,j.lng]);
+      const st = sim?.ok ? sim.stops.find(s=>s.jid===jid) : null;
+      L.marker([j.lat,j.lng],{ icon: L.divIcon({
+        html:`<div class="pin" style="background:${j.kind==="hard"?"#bf3527":t.color}"><b>${i+1}</b></div>`,
+        className:"", iconSize:[25,25], iconAnchor:[12,25] })})
+        .bindPopup(`<b>${esc(j.name||"Call")}</b><br>${esc(j.addr)}`
+          + (st?`<br><b>${to12(st.start)}–${to12(st.end)}</b>`:"")
+          + `<br><a href="${gmapsNav(j)}" target="_blank" rel="noopener">Navigate</a>`).addTo(layer);
+    });
+  });
+
+  const placed = new Set(Object.values(S.routes).flat());
+  S.jobs.filter(j=>j.lat!=null && !placed.has(j.id)).forEach(j=>{
+    L.circleMarker([j.lat,j.lng],{radius:7,color:"#9c6206",weight:2,fillColor:"#fdf0d9",fillOpacity:1})
+      .bindPopup(`<b>${esc(j.name||"Call")}</b><br>Not routed`).addTo(layer);
+    bounds.push([j.lat,j.lng]);
+  });
+
+  S.alerts.filter(a=>!S.dismissed.includes(a.id)).forEach(a=>{
+    L.circleMarker([a.lat,a.lng],{radius:a.closed?9:7,color:a.closed?"#bf3527":"#9c6206",
+      weight:2,fillColor:a.closed?"#bf3527":"#9c6206",fillOpacity:.32})
+      .bindPopup(`<b>${esc(a.catName)}</b><br>${esc(a.desc)}`).addTo(layer);
+  });
+
+  if(bounds.length) try{ map.fitBounds(bounds,{padding:[30,30],maxZoom:14}); }catch(e){}
+  setTimeout(()=>{ try{ map.invalidateSize(); }catch(e){} },80);
+}
+
+/* ---------- tech view ---------- */
+
+function renderTech(){
+  const sel = $("#tech-truck");
+  const trucks = S.trucks.filter(t=>t.lat!=null);
+  const keep = sel.value;
+  sel.innerHTML = trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("");
+  if(trucks.some(t=>t.id===keep)) sel.value = keep;
+  const t = trucks.find(x=>x.id===sel.value) || trucks[0];
+  const body = $("#tech-body");
+  if(!t){ body.innerHTML = `<div class="empty"><b>No truck selected</b>Add a truck on the dispatch side first.</div>`; return; }
+
+  const seq = S.routes[t.id]||[], sim = S.sim[t.id];
+  const legs = gmapsLegs(t, seq);
+  $("#tech-allmaps").href = legs[0] || "#";
+  $("#tech-allmaps").textContent = legs.length > 1
+    ? `Day in Google Maps (1 of ${legs.length})` : "Whole day in Google Maps";
+  S.techLegs = legs;
+  if(!seq.length){ body.innerHTML = `<div class="empty"><b>Nothing scheduled</b>${esc(t.name)} has no calls on the board for ${S.date}.</div>`; return; }
+
+  const remaining = seq.filter(id=>!S.jobs.find(j=>j.id===id)?.done).length;
+  const onsite = seq.reduce((n,id)=>n+(S.jobs.find(j=>j.id===id)?.dur||0),0);
+  let html = `<div class="tech-sum">
+    <div class="row"><span>${esc(t.name)} · ${S.date}</span><b>${seq.length} stops</b></div>
+    <div class="row"><span>Still to go</span><b>${remaining}</b></div>
+    <div class="row"><span>Drive / on site</span><b>${dur(sim?.drive||0)} / ${dur(onsite)}</b></div>
+    ${sim?.ok?`<div class="row"><span>Roll out / back</span><b>${to12(sim.depart)} — ${to12(sim.finish)}</b></div>`:""}
+  </div>`;
+
+  const nextId = seq.find(id=>!S.jobs.find(j=>j.id===id)?.done);
+  html += seq.map((jid,i)=>{
+    const j = S.jobs.find(x=>x.id===jid); if(!j) return "";
+    const st = sim?.ok ? sim.stops.find(s=>s.jid===jid) : null;
+    return `<div class="tcard ${j.kind==="hard"?"hard":""} ${j.done?"done":""} ${jid===nextId?"next":""}">
+      <div class="top">
+        <div class="when">${st?`${to12(st.start)} – ${to12(st.end)}`:"—"}
+          <em>stop ${i+1} of ${seq.length}${st?` · ${dur(st.leg)} drive`:""}</em></div>
+        <div class="who">${esc(j.name||"Call")}
+          ${j.kind==="hard"?`<span class="tag hard">Promised ${to12(j.hard)}</span>`:""}
+          ${j.pri===3?`<span class="tag emg">Emergency</span>`:""}</div>
+        <div class="where">${esc(j.addr)}</div>
+        ${j.note?`<div class="note">${esc(j.note)}</div>`:""}
+      </div>
+      <div class="acts">
+        <a href="${gmapsNav(j)}" target="_blank" rel="noopener">Navigate</a>
+        ${j.phone?`<a href="tel:${esc(j.phone.replace(/[^0-9+]/g,""))}">Call</a>`:""}
+        <button class="${j.done?"did":""}" data-done="${j.id}">${j.done?"Done ✓":"Mark done"}</button>
+      </div></div>`;
+  }).join("");
+  body.innerHTML = html;
+}
+
+/* ---------- tech's own schedule (signed in as role=tech) ----------
+   The backend has already filtered the board down to this tech's one assigned
+   truck (see backend/routes/board.js scopeToTech) — the client never sees any
+   other truck's stops, and the sim (arrival/departure times) rides along in
+   the response so no routing-service call is needed on this side at all. */
+let techLastPayload = null, techTimer = null;
+
+async function techPull(){
+  const status = $("#tech-link-status");
+  try{
+    const d = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`);
+    techLastPayload = d;
+    renderTechLink(d);
+    status.innerHTML = `<span class="dot ok"></span>Updated ${new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`;
+  }catch(e){
+    status.innerHTML = `<span class="dot bad"></span>Can't reach the board right now`
+      + (techLastPayload ? " — showing the last update." : `: ${esc(e.message)}`);
+  }
+}
+
+function renderTechLink(d){
+  const body = $("#tech-link-body");
+  const truck = (d.trucks||[])[0];
+  if(!truck){
+    body.innerHTML = `<div class="empty"><b>No truck assigned</b>Ask your dispatcher to assign you to a truck on the board.</div>`;
+    return;
+  }
+  const jobs = d.jobs || [];
+  const seq = (d.routes||{})[truck.id] || [];
+  const sim = (d.sim||{})[truck.id];
+  if(!seq.length){
+    body.innerHTML = `<div class="empty"><b>Nothing scheduled</b>${esc(truck.name)} has no calls on the board right now.</div>`;
+    return;
+  }
+  const remaining = seq.filter(id=>!jobs.find(j=>j.id===id)?.done).length;
+  const onsite = seq.reduce((n,id)=>n+(jobs.find(j=>j.id===id)?.dur||0),0);
+  const nextId = seq.find(id=>!jobs.find(j=>j.id===id)?.done);
+  let html = `<div class="tech-sum">
+    <div class="row"><span>${esc(truck.name)} · ${esc(d.date||"")}</span><b>${seq.length} stops</b></div>
+    <div class="row"><span>Still to go</span><b>${remaining}</b></div>
+    <div class="row"><span>Drive / on site</span><b>${dur(sim?.drive||0)} / ${dur(onsite)}</b></div>
+    ${sim?.ok?`<div class="row"><span>Roll out / back</span><b>${to12(sim.depart)} — ${to12(sim.finish)}</b></div>`:""}
+  </div>`;
+  html += seq.map((jid,i)=>{
+    const j = jobs.find(x=>x.id===jid); if(!j) return "";
+    const st = sim?.ok ? sim.stops.find(s=>s.jid===jid) : null;
+    return `<div class="tcard ${j.kind==="hard"?"hard":""} ${j.done?"done":""} ${jid===nextId?"next":""}">
+      <div class="top">
+        <div class="when">${st?`${to12(st.start)} – ${to12(st.end)}`:"—"}
+          <em>stop ${i+1} of ${seq.length}${st?` · ${dur(st.leg)} drive`:""}</em></div>
+        <div class="who">${esc(j.name||"Call")}
+          ${j.kind==="hard"?`<span class="tag hard">Promised ${to12(j.hard)}</span>`:""}
+          ${j.pri===3?`<span class="tag emg">Emergency</span>`:""}</div>
+        <div class="where">${esc(j.addr)}</div>
+        ${j.note?`<div class="note">${esc(j.note)}</div>`:""}
+      </div>
+      <div class="acts">
+        <a href="${gmapsNav(j)}" target="_blank" rel="noopener">Navigate</a>
+        ${j.phone?`<a href="tel:${esc(j.phone.replace(/[^0-9+]/g,""))}">Call</a>`:""}
+        <button class="${j.done?"did":""}" data-tdone="${j.id}">${j.done?"Done ✓":"Mark done"}</button>
+      </div></div>`;
+  }).join("");
+  body.innerHTML = html;
+}
+
+/* The one write a tech is allowed to make. Optimistic locally, then confirmed
+   against the backend, which re-checks server-side that this call is actually
+   on this tech's own route before accepting it. */
+async function techToggleDone(jid){
+  if(!techLastPayload) return;
+  const j = (techLastPayload.jobs||[]).find(x=>x.id===jid);
+  if(!j) return;
+  const prev = j.done;
+  j.done = !j.done;
+  renderTechLink(techLastPayload);
+  try{
+    await Backend.call(`/api/board/jobs/${encodeURIComponent(jid)}/done?date=${encodeURIComponent(S.date)}`,
+      { method:"PATCH", body: JSON.stringify({ done: j.done }) });
+  }catch(e){
+    j.done = prev; renderTechLink(techLastPayload); alert(e.message);
+  }
+}
+
+async function techSessionBoot(){
+  $("#app").hidden = true;
+  $("#tech-link").hidden = false;
+  await techPull();
+  clearInterval(techTimer);
+  techTimer = setInterval(techPull, 45000);
+}
+
+/* ============================ 10. DRAG TO REORDER ============================ */
+const BOARD = { A:0, PX:1.7 };
+let drag = null;
+document.addEventListener("pointerdown", e => {
+  const g = e.target.closest("[data-drag]");
+  if(!g) return;
+  e.preventDefault();
+  const jid = g.dataset.drag;
+  const job = S.jobs.find(j=>j.id===jid); if(!job) return;
+  const ghost = document.createElement("div");
+  ghost.className = "drag-ghost";
+  ghost.textContent = job.name || "Call";
+  document.body.appendChild(ghost);
+  drag = { jid, ghost, line:null, target:null, index:0 };
+  moveGhost(e);
+  document.addEventListener("pointermove", onDragMove);
+  document.addEventListener("pointerup", onDragEnd, { once:true });
+});
+function moveGhost(e){ if(drag) { drag.ghost.style.left = e.clientX+"px"; drag.ghost.style.top = e.clientY+"px"; } }
+
+function onDragMove(e){
+  if(!drag) return;
+  moveGhost(e);
+  document.querySelectorAll(".truck.dropping").forEach(el=>el.classList.remove("dropping"));
+  if(drag.line){ drag.line.remove(); drag.line = null; }
+  drag.target = null;
+
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const canvas = el && el.closest("[data-canvas]");
+  if(!canvas) return;
+  const tid = canvas.dataset.canvas;
+  canvas.closest(".truck").classList.add("dropping");
+
+  const blocks = [...canvas.querySelectorAll(".blk.job")].filter(b=>b.dataset.jid !== drag.jid);
+  const cy = e.clientY;
+
+  // Where in the running order the stop lands.
+  let idx = blocks.length;
+  for(let i=0;i<blocks.length;i++){
+    const r = blocks[i].getBoundingClientRect();
+    if(cy < r.top + r.height/2){ idx = i; break; }
+  }
+
+  // Snap the indicator to the nearest quarter hour so it sits on a grid line
+  // instead of floating between them.
+  const rect = canvas.getBoundingClientRect();
+  const raw = BOARD.A + (cy - rect.top) / BOARD.PX;
+  const snapped = Math.round(raw / 15) * 15;
+  const top = (snapped - BOARD.A) * BOARD.PX;
+
+  const line = document.createElement("div");
+  line.className = "dropline";
+  line.style.top = top + "px";
+  line.innerHTML = `<b>${to12(snapped)}</b>`;
+  canvas.appendChild(line);
+  drag.line = line; drag.target = tid; drag.index = idx;
+}
+
+function onDragEnd(){
+  document.removeEventListener("pointermove", onDragMove);
+  if(!drag) return;
+  const { jid, target, index } = drag;
+  drag.ghost.remove();
+  if(drag.line) drag.line.remove();
+  document.querySelectorAll(".truck.dropping").forEach(el=>el.classList.remove("dropping"));
+  drag = null;
+  if(!target) return;
+
+  Object.keys(S.routes).forEach(k=>{ S.routes[k] = (S.routes[k]||[]).filter(id=>id!==jid); });
+  S.routes[target] = S.routes[target] || [];
+  S.routes[target].splice(Math.min(index, S.routes[target].length), 0, jid);
+  S.unassigned = S.unassigned.filter(u=>u.jid!==jid);
+  S.manual = true;
+
+  if(!S.M || S.idxOf?.job[jid] === undefined){
+    const { pts, idxOf } = buildIndex();
+    buildMatrix(pts).then(m=>{ S.M = m; S.idxOf = idxOf; S.matrixSrc = m.src; resimulate(); render(); save(); });
+  } else { resimulate(); render(); save(); }
+}
+
+/* ============================ 11. WIRING ============================ */
+let kind = "flex";
+function setKind(k){
+  kind = k;
+  document.querySelectorAll("#f-kind button").forEach(x=>
+    x.setAttribute("aria-pressed", String(x.dataset.kind===k)));
+  $("#f-kind").classList.toggle("hot", k==="hard");
+  $("#row-flex").style.display = k==="flex" ? "grid" : "none";
+  $("#row-hard").style.display = k==="hard" ? "grid" : "none";
+}
+document.querySelectorAll("#f-kind button").forEach(b=>b.onclick=()=>setKind(b.dataset.kind));
+const showErr = (sel,msg) => { $(sel).innerHTML = msg ? `<div class="err">${esc(msg)}</div>` : ""; };
+
+/* One dialog serves both new calls and corrections to existing ones, so a typo in
+   an address is a two-click fix rather than a delete and re-entry. */
+let editingId = null;
+
+function openCall(id){
+  editingId = id || null;
+  const j = id ? S.jobs.find(x=>x.id===id) : null;
+  showErr("#call-err","");
+  $("#call-title").textContent = j ? "Edit call" : "Add a call";
+  $("#btn-call-save").textContent = j ? "Save changes" : "Add call";
+  $("#btn-call-delete").style.display = j ? "" : "none";
+  $("#f-name").value  = j?.name  || "";
+  $("#f-addr").value  = j?.addr  || "";
+  $("#f-phone").value = j?.phone || "";
+  $("#f-note").value  = j?.note  || "";
+  $("#f-dur").value   = j?.dur   ?? 60;
+  $("#f-pri").value   = String(j?.pri ?? 2);
+  $("#f-win-a").value = toHHMM(j?.winA ?? 480);
+  $("#f-win-b").value = toHHMM(j?.winB ?? 1020);
+  $("#f-hard").value  = toHHMM(j?.hard ?? 780);
+  $("#f-early").value = j?.early ?? 15;
+  setKind(j?.kind === "hard" ? "hard" : "flex");
+  $("#dlg-call").showModal();
+  setTimeout(()=>$("#f-name").focus(), 30);
+}
+
+$("#btn-new-call").onclick = () => openCall(null);
+
+$("#btn-call-delete").onclick = () => {
+  if(!editingId) return;
+  if(!confirm("Remove this call from the board?")) return;
+  const id = editingId;
+  S.jobs = S.jobs.filter(j=>j.id!==id);
+  Object.keys(S.routes).forEach(k=>S.routes[k]=S.routes[k].filter(x=>x!==id));
+  S.unassigned = S.unassigned.filter(u=>u.jid!==id);
+  $("#dlg-call").close();
+  resimulate(); render(); save();
+  if(S.jobs.some(j=>j.lat!=null)) scheduleAuto("Recalculating…");
+};
+
+$("#btn-call-save").onclick = async () => {
+  showErr("#call-err","");
+  const addr = $("#f-addr").value.trim();
+  if(!addr){ showErr("#call-err","Enter an address so this call can be routed."); return; }
+
+  const fields = {
+    name: $("#f-name").value.trim(), addr,
+    phone: $("#f-phone").value.trim(), note: $("#f-note").value.trim(),
+    dur: Math.max(10, +$("#f-dur").value || 60), pri: +$("#f-pri").value, kind,
+    winA: toMin($("#f-win-a").value), winB: toMin($("#f-win-b").value),
+    hard: toMin($("#f-hard").value), early: +$("#f-early").value || 0
+  };
+  if(fields.kind === "flex" && fields.winB <= fields.winA){
+    showErr("#call-err","The 'not after' time needs to be later than 'not before'."); return;
+  }
+
+  const btn = $("#btn-call-save"); btn.disabled = true; btn.textContent = "Saving…";
+  const existing = editingId ? S.jobs.find(j=>j.id===editingId) : null;
+  const moved = existing && existing.addr.trim().toLowerCase() !== addr.toLowerCase();
+
+  try{
+    let coords = existing && !moved ? { lat:existing.lat, lng:existing.lng, label:existing.name } : await geocode(addr);
+    if(existing){
+      Object.assign(existing, fields, { lat:coords.lat, lng:coords.lng });
+      if(!existing.name) existing.name = coords.label.split(",").slice(0,2).join(",");
+    } else {
+      const job = Object.assign({ id:uid(), done:false, lat:coords.lat, lng:coords.lng }, fields);
+      if(!job.name) job.name = coords.label.split(",").slice(0,2).join(",");
+      S.jobs.push(job);
+    }
+  }catch(e){
+    showErr("#call-err", e.message);
+    btn.disabled = false; btn.textContent = editingId ? "Save changes" : "Add call";
+    return;
+  }
+
+  btn.disabled = false; btn.textContent = editingId ? "Save changes" : "Add call";
+  $("#dlg-call").close();
+  editingId = null;
+  render(); save();
+  scheduleAuto("Calculating…");
+};
+
+document.addEventListener("click", async e => {
+  const tdn = e.target.closest("[data-tdone]");
+  if(tdn){ await techToggleDone(tdn.dataset.tdone); return; }
+
+  const dteam = e.target.closest("[data-delteam]");
+  if(dteam){
+    if(!confirm("Remove this person from the team?")) return;
+    try{ await Backend.call(`/api/team/${dteam.dataset.delteam}`, { method:"DELETE" }); await loadTeam(); renderTeam(); renderTrucks(); }
+    catch(err){ alert(err.message); }
+    return;
+  }
+
+  const ed = e.target.closest("[data-edit]");
+  if(ed){ openCall(ed.dataset.edit); return; }
+
+  const del = e.target.closest("[data-del]");
+  if(del){ const id = del.dataset.del;
+    S.jobs = S.jobs.filter(j=>j.id!==id);
+    Object.keys(S.routes).forEach(k=>S.routes[k]=S.routes[k].filter(x=>x!==id));
+    S.unassigned = S.unassigned.filter(u=>u.jid!==id);
+    resimulate(); render(); save();
+    if(S.jobs.some(j=>j.lat!=null)) scheduleAuto("Recalculating…");
+    return; }
+
+  const dt = e.target.closest("[data-delt]");
+  if(dt){
+    const tid = dt.dataset.delt;
+    S.trucks = S.trucks.filter(t=>t.id!==tid);
+    delete S.routes[tid];
+    delete S.sim[tid];
+    // The jobs that were on this truck aren't gone — they need to be
+    // re-planned onto a remaining truck, not silently dropped off the board.
+    resimulate(); renderTrucks(); render(); save();
+    if(S.jobs.some(j=>j.lat!=null) && S.trucks.some(t=>t.lat!=null)) scheduleAuto("Recalculating…");
+    return; }
+
+  const dm = e.target.closest("[data-dismiss]");
+  if(dm){ S.dismissed.push(dm.dataset.dismiss); renderAlerts(); renderMap(); save(); return; }
+
+  const dn = e.target.closest("[data-done]");
+  if(dn){ const j = S.jobs.find(x=>x.id===dn.dataset.done); if(j) j.done = !j.done;
+    renderTech(); renderStops(); renderBoard(); save(); return; }
+
+  if(e.target.matches("[data-close]")) e.target.closest("dialog").close();
+});
+
+$("#btn-build").onclick = async () => {
+  clearTimeout(autoTimer);
+  S.manual = false;                 // an explicit re-plan discards hand edits
+  setBusy(true, "Calculating…");
+  try{
+    await optimize();
+    await traceRoads();
+  }catch(err){
+    showErr("#add-err", err.message);
+    const tabs = document.querySelector(".tabs");
+    if(tabs && getComputedStyle(tabs).display !== "none") document.querySelector('[data-pane="p-stops"]').click();
+  }
+  setBusy(false);
+  render(); save(); pushSync();
+};
+
+/* ---- trucks ---- */
+function techOptions(selectedId){
+  const techs = S.team.filter(m=>m.role==="tech");
+  return `<option value="">Unassigned</option>` + techs.map(m=>
+    `<option value="${m.id}" ${String(m.id)===String(selectedId)?"selected":""}>${esc(m.name)}</option>`).join("");
+}
+function renderTrucks(){
+  $("#t-tech").innerHTML = techOptions("");
+  $("#truck-list").innerHTML = S.trucks.length ? S.trucks.map(t=>`
+    <div class="stop" style="border-left-color:${t.color}">
+      <button class="x" data-delt="${t.id}" aria-label="Remove truck">×</button>
+      <div class="nm">${esc(t.name)}</div>
+      <div class="ad">${esc(t.addr)}${t.lat==null?" · looking up…":""}</div>
+      <div class="meta"><span>${to12(t.a)}–${to12(t.b)}</span><span>${t.lunch}m lunch</span></div>
+      <label style="margin-top:8px"><span>Assign to tech</span>
+        <select data-reassign="${t.id}">${techOptions(t.assignedUserId)}</select></label>
+    </div>`).join("") : `<div class="empty"><b>No trucks</b>Add one so there's somebody to route.</div>`;
+}
+
+/* ---- team (owner manages, dispatcher can view for assignment) ---- */
+function renderTeam(){
+  const isOwner = S.auth.user && (S.auth.user.role==="owner" || S.auth.user.role==="admin");
+  $("#team-add-fs").hidden = !isOwner;
+  $("#team-list").innerHTML = S.team.length ? S.team.map(m=>`
+    <div class="stop" style="border-left-color:${m.role==='owner'?'var(--high)':'var(--low)'}">
+      ${isOwner && m.id!==S.auth.user.id?`<button class="x" data-delteam="${m.id}" aria-label="Remove">×</button>`:""}
+      <div class="nm">${esc(m.name)} <span class="tag">${esc(m.role)}</span></div>
+      <div class="ad">${esc(m.email)}</div>
+    </div>`).join("") : `<div class="empty"><b>Just you so far</b>Add a dispatcher or tech below.</div>`;
+}
+async function loadTeam(){
+  try{ S.team = await Backend.call("/api/team"); }
+  catch(e){ S.team = []; }
+}
+const menuEl = $("#menu"), menuBtn = $("#btn-menu"), scrim = $("#scrim");
+function openMenu(){ menuEl.hidden = false; scrim.hidden = false; menuBtn.setAttribute("aria-expanded","true"); }
+function closeMenu(){ menuEl.hidden = true; scrim.hidden = true; menuBtn.setAttribute("aria-expanded","false"); }
+menuBtn.onclick = () => menuEl.hidden ? openMenu() : closeMenu();
+scrim.onclick = closeMenu;
+$("#btn-menu-close").onclick = closeMenu;
+document.addEventListener("keydown", e => { if(e.key==="Escape" && !menuEl.hidden) closeMenu(); });
+document.querySelectorAll(".drawer-item").forEach(b=>b.addEventListener("click", ()=>setTimeout(closeMenu,0)));
+
+$("#btn-trucks").onclick = () => { renderTrucks(); $("#dlg-trucks").showModal(); };
+$("#btn-add-truck").onclick = async () => {
+  const addr = $("#t-addr").value.trim(); if(!addr) return;
+  const assignedUserId = $("#t-tech").value ? +$("#t-tech").value : null;
+  const t = { id:uid(), name:$("#t-name").value.trim()||("Truck "+(S.trucks.length+1)),
+    color:$("#t-color").value, addr, a:toMin($("#t-a").value), b:toMin($("#t-b").value),
+    lunch:+$("#t-lunch").value||0, lat:null, lng:null, assignedUserId };
+  S.trucks.push(t); S.routes[t.id]=[]; renderTrucks(); save();
+  $("#t-name").value=""; $("#t-addr").value=""; $("#t-tech").value="";
+  $("#t-color").value = COLORS[S.trucks.length % COLORS.length];
+  try{ const g = await geocode(addr); t.lat=g.lat; t.lng=g.lng; }
+  catch(e){ S.trucks = S.trucks.filter(x=>x.id!==t.id); alert(e.message); }
+  renderTrucks(); render(); save();
+  if(S.jobs.some(j=>j.lat!=null)) scheduleAuto("Recalculating…");
+};
+
+$("#btn-team").onclick = async () => { await loadTeam(); renderTeam(); $("#dlg-team").showModal(); };
+$("#btn-add-team").onclick = async () => {
+  showErr("#team-err","");
+  const name = $("#tm-name").value.trim(), email = $("#tm-email").value.trim(),
+    password = $("#tm-password").value, role = $("#tm-role").value;
+  if(!name || !email || !password){ showErr("#team-err","Name, email, and a temporary password are required."); return; }
+  const btn = $("#btn-add-team"); btn.disabled = true;
+  try{
+    await Backend.call("/api/team", { method:"POST", body: JSON.stringify({ name, email, password, role }) });
+    $("#tm-name").value=""; $("#tm-email").value=""; $("#tm-password").value="";
+    await loadTeam(); renderTeam(); renderTrucks();
+  }catch(e){ showErr("#team-err", e.message); }
+  btn.disabled = false;
+};
+
+document.addEventListener("change", async e => {
+  const rs = e.target.closest("[data-reassign]");
+  if(rs){
+    const t = S.trucks.find(x=>x.id===rs.dataset.reassign); if(!t) return;
+    t.assignedUserId = rs.value ? +rs.value : null;
+    save(); renderBoard();
+  }
+});
+
+/* ---- settings ---- */
+$("#btn-settings").onclick = () => {
+  $("#s-server").value = S.cfg.server; $("#s-buffer").value = S.cfg.buffer;
+  $("#s-pad").value = String(S.cfg.pad); $("#s-return").checked = S.cfg.ret;
+  $("#s-account-info").textContent = S.auth.user
+    ? `Signed in as ${S.auth.user.name} (${S.auth.user.role}) · ${S.auth.user.accountName} · ${S.auth.user.tier} tier`
+    : "";
+  $("#dlg-settings").showModal();
+};
+$("#dlg-settings").addEventListener("close", () => {
+  S.cfg = { ...S.cfg, server:$("#s-server").value.trim(), buffer:+$("#s-buffer").value||0,
+    pad:parseFloat($("#s-pad").value)||1, ret:$("#s-return").checked };
+  save(); renderStatus();
+});
+$("#btn-wipe").onclick = () => {
+  if(!confirm("This clears every truck and call from today's shared board for everyone at this shop. Continue?")) return;
+  Object.assign(S,{ trucks:[], jobs:[], routes:{}, sim:{}, geom:{}, alerts:[], dismissed:[],
+    unassigned:[], geoCache:{}, detours:[], M:null, idxOf:null, matrixSrc:null, manual:false });
+  save(); render(); renderTrucks(); $("#dlg-settings").close();
+};
+
+$("#btn-export").onclick = exportBoard;
+$("#btn-import").onclick = () => $("#file-import").click();
+$("#file-import").onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{ await importBoard(f); alert("Board restored."); $("#dlg-settings").close(); }
+  catch(err){ alert(err.message); }
+  e.target.value = "";
+};
+
+$("#f-date").onchange = async e => {
+  S.date = e.target.value;
+  if(S.auth.user && S.auth.user.role !== "tech") await loadBoardFromBackend();
+  render(); save();
+};
+$("#tech-truck").onchange = renderTech;
+
+/* ---- view modes ---- */
+$("#m-dispatch").onclick = () => { setMode("dispatch"); closeMenu(); };
+$("#m-tech").onclick = () => { setMode("tech"); closeMenu(); };
+function setMode(m){
+  const t = m==="tech";
+  $("#m-tech").setAttribute("aria-pressed", String(t));
+  $("#m-dispatch").setAttribute("aria-pressed", String(!t));
+  $("#tech").classList.toggle("on", t);
+  $("#dispatch-view").style.display = t ? "none" : "";
+  document.querySelector(".tabs").style.display = t ? "none" : "";
+  if(t) renderTech(); else setTimeout(()=>{ try{ map && map.invalidateSize(); }catch(e){} },60);
+}
+document.querySelectorAll(".tab").forEach(tab=>tab.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected", String(x===tab)));
+  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("active", p.id===tab.dataset.pane));
+  if(tab.dataset.pane==="p-map" && map) setTimeout(()=>map.invalidateSize(),70);
+});
+
+/* ============================ 12. SHARED BOARD ============================
+   Every owner/dispatcher signed in to the same account reads and writes the same
+   backend-stored board for a given date — no separate sync URL to configure,
+   no shared secret to hand out. Techs never call these (see techPull above);
+   they get a filtered read-only slice from the same endpoint instead. */
+function boardPayload(){
+  return { rev:S.rev, date:S.date, trucks:S.trucks, jobs:S.jobs, routes:S.routes, sim:S.sim,
+           unassigned:S.unassigned, alerts:S.alerts, dismissed:S.dismissed, manual:S.manual };
+}
+function canWriteBoard(){
+  return Backend.ready() && S.auth.user && S.auth.user.role !== "tech";
+}
+async function pushSync(){
+  if(!canWriteBoard()) return;
+  try{
+    const r = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`,
+      { method:"PUT", body: JSON.stringify(boardPayload()) });
+    S.rev = r.rev; S.syncBad = false;
+  }catch(e){ S.syncBad = true; S.lastError = e.message; }
+  renderStatus();
+}
+async function pullSync(){
+  if(!canWriteBoard()) return;
+  try{
+    const d = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`);
+    S.syncBad = false;
+    if(d && d.rev > S.rev){
+      Object.assign(S,{ rev:d.rev, trucks:d.trucks||[], jobs:d.jobs||[],
+        routes:d.routes||{}, unassigned:d.unassigned||[], alerts:d.alerts||[],
+        dismissed:d.dismissed||[], manual:!!d.manual });
+      const { pts, idxOf } = buildIndex();
+      S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src;
+      resimulate(); render(); save();
+    }
+  }catch(e){ S.syncBad = true; }
+  renderStatus();
+}
+let syncTimer;
+function startSync(){
+  clearInterval(syncTimer);
+  if(canWriteBoard()) syncTimer = setInterval(pullSync, 15000);
+}
+async function loadBoardFromBackend(){
+  if(!Backend.ready() || !S.auth.user) return;
+  try{
+    const d = await Backend.call(`/api/board?date=${encodeURIComponent(S.date)}`);
+    Object.assign(S,{ rev:d.rev||0, trucks:d.trucks||[], jobs:d.jobs||[], routes:d.routes||{},
+      sim:d.sim||{}, unassigned:d.unassigned||[], alerts:d.alerts||[], dismissed:d.dismissed||[],
+      manual:!!d.manual, geom:{}, detours:[] });
+    if(S.trucks.length && S.jobs.length){
+      const { pts, idxOf } = buildIndex();
+      S.M = await buildMatrix(pts); S.idxOf = idxOf; S.matrixSrc = S.M.src; S.matrixNote = S.M.note||"";
+      resimulate();
+    } else {
+      S.M = null; S.idxOf = null;
+    }
+  }catch(e){ S.lastError = e.message; }
+}
+
+/* ============================ 13. SAMPLE DAY ============================ */
+$("#btn-demo").onclick = async () => {
+  if(S.jobs.length || S.trucks.length){
+    if(!confirm("This replaces the current board with sample data. Anything not backed up will be lost. Continue?")) return;
+  }
+  S.trucks = [
+    {id:"t1",name:"Dee — Truck 1",color:"#0a6fa6",addr:"Shop, 2100 Irving Blvd, Dallas",lat:32.7885,lng:-96.8395,a:480,b:1020,lunch:30},
+    {id:"t2",name:"Marcus — Truck 2",color:"#1f7a4d",addr:"Shop, 2100 Irving Blvd, Dallas",lat:32.7885,lng:-96.8395,a:450,b:990,lunch:30}];
+  const J = (id,name,addr,lat,lng,d,pri,kind,extra={}) => Object.assign(
+    {id,name,addr,lat,lng,dur:d,pri,kind,winA:480,winB:1020,hard:780,early:15,phone:"",note:"",done:false}, extra);
+  S.jobs = [
+    J("j1","Whitaker — no cooling upstairs","5600 W Lovers Ln, Dallas TX",32.8513,-96.8232,75,2,"flex",{phone:"214-555-0142",note:"Dog in the yard, gate code 4417"}),
+    J("j2","Bellview Dental — RTU down","8181 Douglas Ave, Dallas TX",32.8548,-96.8046,90,3,"hard",{hard:780,phone:"214-555-0188",note:"Roof access through the back stairwell"}),
+    J("j3","Okonkwo — capacitor replace","1200 Main St, Dallas TX",32.7807,-96.7970,45,2,"flex",{winA:540,winB:960}),
+    J("j4","Sunridge Apts — 3 units","9500 Forest Ln, Dallas TX",32.9003,-96.7521,120,2,"flex",{note:"Buildings C, F and H"}),
+    J("j5","Alvarez — PM tune-up","3200 Ross Ave, Dallas TX",32.7930,-96.7833,50,1,"flex",{winA:600}),
+    J("j6","Northpark Suites — walk-in freezer","8687 N Central Expy, Dallas TX",32.8676,-96.7736,60,3,"hard",{hard:600,early:10,phone:"214-555-0170"}),
+    J("j7","Trinity Auto — thermostat","1500 Marilla St, Dallas TX",32.7757,-96.7963,40,2,"flex"),
+    J("j8","Kessler residence — leak check","1200 N Beckley Ave, Dallas TX",32.7549,-96.8285,65,2,"flex",{winA:720})];
+  S.routes = {t1:[],t2:[]}; S.sim = {}; S.unassigned = []; S.geom = {}; S.detours = [];
+  S.manual = false;
+  save(); render();
+  $("#btn-build").click();
+};
+
+/* ============================ 14. PERSISTENCE ============================
+   The backend board is authoritative. This local copy is just an offline cache
+   (geocode cache, routing-service/traffic-padding preferences) — every save
+   also pushes the board itself to the backend when signed in as owner/dispatcher,
+   so drag-and-drop, edits and deletes all propagate, not just "Calculate route". */
+let saveT;
+function save(){
+  clearTimeout(saveT);
+  saveT = setTimeout(()=>{
+    Store.set("manifold:v2",{
+      date:S.date, trucks:S.trucks, jobs:S.jobs, routes:S.routes, cfg:S.cfg,
+      geoCache:S.geoCache, dismissed:S.dismissed, manual:S.manual, rev:S.rev
+    });
+    if(canWriteBoard()) pushSync();
+  }, 400);
+}
+
+/* ============================ 15. SIGN IN ============================ */
+let authMode = "login";
+function wireAuthForm(){
+  $("#auth-backend-row").hidden = Backend.ready();
+  $("#a-backend").value = S.auth.url;
+  $("#a-toggle").onclick = e => { e.preventDefault(); setAuthMode(authMode==="login" ? "register" : "login"); };
+  $("#btn-auth-submit").onclick = submitAuth;
+  setAuthMode("login");
+}
+function setAuthMode(m){
+  authMode = m;
+  $("#auth-legend").textContent = m==="login" ? "Sign in" : "Create your shop";
+  $("#auth-name-row").hidden = m!=="register";
+  $("#auth-company-row").hidden = m!=="register";
+  $("#btn-auth-submit").textContent = m==="login" ? "Sign in" : "Create account";
+  $("#a-toggle").textContent = m==="login" ? "New shop? Create an account" : "Already have an account? Sign in";
+}
+function showAuthScreen(){
+  $("#app").hidden = true; $("#tech-link").hidden = true;
+  $("#auth").hidden = false;
+}
+async function submitAuth(){
+  showErr("#auth-err","");
+  if(!Backend.ready()){
+    const backend = $("#a-backend").value.trim();
+    if(!backend){ showErr("#auth-err","Enter the backend address your shop was set up with."); return; }
+    S.auth.url = backend.replace(/\/+$/,"");
+    await Store.set("manifold:backend", S.auth.url);
+  }
+  const email = $("#a-email").value.trim(), password = $("#a-password").value;
+  if(!email || !password){ showErr("#auth-err","Email and password are required."); return; }
+  const btn = $("#btn-auth-submit"); btn.disabled = true; btn.textContent = "Please wait…";
+  try{
+    const path = authMode==="login" ? "/api/auth/login" : "/api/auth/register";
+    const body = authMode==="login" ? { email, password } : {
+      name: $("#a-name").value.trim() || email.split("@")[0],
+      email, password, companyName: $("#a-company").value.trim()
+    };
+    const d = await Backend.call(path, { method:"POST", body: JSON.stringify(body) });
+    S.auth.user = d.user;
+    await afterLogin();
+  }catch(e){
+    showErr("#auth-err", e.message);
+  }
+  btn.disabled = false;
+  btn.textContent = authMode==="login" ? "Sign in" : "Create account";
+}
+async function doLogout(){
+  clearInterval(syncTimer); clearInterval(techTimer);
+  try{ await Backend.call("/api/auth/logout", { method:"POST" }); }catch(e){}
+  location.reload();
+}
+$("#btn-logout").onclick = doLogout;
+$("#btn-tech-logout").onclick = doLogout;
+
+async function afterLogin(){
+  try{ const me = await Backend.call("/api/auth/me"); S.auth.user = me.user; S.auth.tierLimits = me.tierLimits; }
+  catch(e){ showAuthScreen(); return; }
+  $("#auth").hidden = true;
+  if(S.auth.user.role === "tech"){ await techSessionBoot(); return; }
+  await dispatcherBoot();
+}
+
+async function dispatcherBoot(){
+  $("#tech-link").hidden = true; $("#app").hidden = false;
+  const isOwner = S.auth.user.role === "owner" || S.auth.user.role === "admin";
+  $("#btn-team").hidden = !isOwner;
+  await loadTeam();
+  $("#f-date").value = S.date;
+  $("#t-color").value = COLORS[S.trucks.length % COLORS.length];
+  await loadBoardFromBackend();
+  render(); startSync();
+  if(!S.trucks.length && !S.jobs.length)
+    $("#board-inner").innerHTML = `<div style="padding:36px 20px;width:100%"><div class="empty">
+      <b>Start here</b>Hit <em>Sample day</em> up top to see a real two-truck schedule,
+      or add your own trucks and calls on the left.</div></div>`;
+}
+
+(async function boot(){
+  const d = await Store.get("manifold:v2");
+  if(d) Object.assign(S,{ date:d.date||S.date, cfg:{...S.cfg, ...(d.cfg||{})}, geoCache:d.geoCache||{} });
+  S.auth.url = (await Store.get("manifold:backend")) || "";
+  wireAuthForm();
+
+  if(!Backend.ready()){ showAuthScreen(); return; }
+  try{
+    const me = await Backend.call("/api/auth/me");
+    S.auth.user = me.user; S.auth.tierLimits = me.tierLimits;
+    await afterLogin();
+  }catch(e){
+    showAuthScreen();
+  }
+})();
+</script>
+</body>
+</html>

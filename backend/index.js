@@ -8,6 +8,9 @@ const { Server } = require('socket.io');
 const db = require('./db');
 const agentsRouter = require('./routes/agents');
 const authRouter = require('./routes/auth');
+const teamRouter = require('./routes/team');
+const boardRouter = require('./routes/board');
+const { ensureAuthenticated } = require('./middleware');
 require('dotenv').config();
 
 const PORT = process.env.PORT || 4000;
@@ -44,15 +47,10 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use(sessionMiddleware);
 
-const ensureAuthenticated = (req, res, next) => {
-  if (!req.session.user) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  next();
-};
-
 app.use('/api/auth', authRouter);
 app.use('/api/agents', ensureAuthenticated, agentsRouter);
+app.use('/api/team', ensureAuthenticated, teamRouter);
+app.use('/api/board', ensureAuthenticated, boardRouter);
 
 app.get('/api/session', (req, res) => {
   req.session.views = (req.session.views || 0) + 1;

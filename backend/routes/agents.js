@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db');
+const { ensureRole } = require('../middleware');
 const router = express.Router();
 
 router.get('/', async (req, res) => {
@@ -21,12 +22,8 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', ensureRole('owner', 'dispatcher'), async (req, res) => {
   try {
-    if (req.session.user.role !== 'admin') {
-      return res.status(403).json({ error: 'Forbidden: admin access required' });
-    }
-
     const { name, email, phone, status, notes } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
     const result = await db.createAgent({ name, email, phone, status, notes });
@@ -36,12 +33,8 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', ensureRole('owner', 'dispatcher'), async (req, res) => {
   try {
-    if (req.session.user.role !== 'admin') {
-      return res.status(403).json({ error: 'Forbidden: admin access required' });
-    }
-
     const { name, email, phone, status, notes } = req.body;
     const existing = await db.getAgentById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Agent not found' });
@@ -52,12 +45,8 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', ensureRole('owner', 'dispatcher'), async (req, res) => {
   try {
-    if (req.session.user.role !== 'admin') {
-      return res.status(403).json({ error: 'Forbidden: admin access required' });
-    }
-
     const existing = await db.getAgentById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Agent not found' });
     await db.deleteAgent(req.params.id);
