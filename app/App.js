@@ -148,6 +148,8 @@ export default function App() {
     }
   };
 
+  const canManageAgents = user && ['owner', 'dispatcher', 'admin'].includes(user.role);
+
   const renderAgentItem = ({ item }) => (
     <View style={styles.agentCard}>
       <Text style={styles.agentName}>{item.name}</Text>
@@ -187,12 +189,13 @@ export default function App() {
       <StatusBar style="auto" />
       <Text style={styles.title}>Dashboard</Text>
       <View style={styles.dashboardCard}>
-        <Text style={styles.dashboardText}>Welcome, {user.name}</Text>
+        <Text style={styles.dashboardText}>Welcome, {user.name} ({user.role})</Text>
+        {user.accountName ? <Text style={styles.dashboardText}>{user.accountName}{user.tier ? ` · ${user.tier} tier` : ''}</Text> : null}
         <Text style={styles.dashboardText}>Total agents: {dashboard.total}</Text>
         <Text style={styles.dashboardText}>Active agents: {dashboard.active}</Text>
         <Text style={styles.dashboardText}>Inactive agents: {dashboard.inactive}</Text>
       </View>
-      {user.role === 'admin' ? (
+      {canManageAgents ? (
         <View style={styles.form}>
           <Text style={styles.sectionTitle}>Add new agent</Text>
           <TextInput placeholder="Name" value={name} onChangeText={setName} style={styles.input} />
@@ -205,7 +208,11 @@ export default function App() {
         </View>
       ) : (
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>Only admins can add or manage agents. Ask an admin to grant you access.</Text>
+          <Text style={styles.noticeText}>
+            {user.role === 'tech'
+              ? "You're signed in as a tech. Your route lives in the Manifold dispatch board your dispatcher sends you — this app is agent records only, and adding/editing those needs an owner or dispatcher."
+              : 'Only the shop owner or a dispatcher can add or manage agents. Ask them to grant you access.'}
+          </Text>
         </View>
       )}
       {loading ? <ActivityIndicator size="large" color="#2563eb" /> : null}
